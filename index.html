@@ -114,6 +114,7 @@ dialog::backdrop{background:rgba(5,12,8,.6)}
 textarea{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface-2);color:inherit;font:13px/1.45 var(--font);resize:vertical}
 a.bt{flex:1 1 130px;min-height:44px;display:grid;place-items:center;border-radius:10px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:13px;text-decoration:none}
 #impressao{display:none}
+input.hora{font-size:22px;font-weight:700;text-align:center;letter-spacing:.04em;height:54px}
 .meses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 @media(min-width:700px){.meses{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .meses button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:92px;padding:10px 4px;background:var(--surface);border-radius:14px;font-weight:500}
@@ -360,15 +361,36 @@ function achaDia(data) {
   const d = f && f.dias.find(x => x.data === data); if (d) return d;
   const r = D.recentes.find(x => x.key === dono()); return r && [r.hoje, r.ontem].find(x => x.data === data);
 }
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 function editar(data) {
   const d = achaDia(data), k = dono(); if (!d) return;
   if (fila.some(q => q.key === k)) { toast('Espere o envio dos registros guardados.'); return; }
-  abrir(`<form id="fDia"><h3>${DS[d.dia]}, ${br(data)}</h3><div class="quatro">${C.map(c => `<div><label for="e_${c}">${R[c]}</label><input type="time" id="e_${c}" value="${d[c]}"></div>`).join('')}</div>
+  abrir(`<form id="fDia"><h3>${DS[d.dia]}, ${br(data)}</h3><div class="quatro">${C.map(c => `<div><label for="e_${c}">${R[c]}</label><input class="hora num" id="e_${c}" value="${d[c]}" type="text" inputmode="numeric" maxlength="5" placeholder="00:00" autocomplete="off"></div>`).join('')}</div>
+  <p class="sub" style="margin-top:8px">Digite só os números: 0730 vira 07:30.</p>
   <label for="e_obs">Observação</label><input id="e_obs" maxlength="200" value="${esc(d.obs)}"><div class="chips">${['Folga', 'Viagem', 'Férias', 'Atestado', 'Falta'].map(x => `<button type="button" data-chip="${x}">${x}</button>`).join('')}</div>
   ${C.some(c => d[c]) ? '<label for="e_mot">Motivo da correção</label><input id="e_mot" maxlength="200" placeholder="Obrigatório se mudar um horário já registrado">' : ''}
   <p class="err" role="alert"></p><div class="fim"><button type="button" data-x>Cancelar</button><button class="p" id="e_ok">Salvar</button></div><div id="e_hist"></div></form>`);
+  const hs = C.map(c => $('#e_' + c));
+  hs.forEach((h, i) => {
+    h.onfocus = h.onclick = () => setTimeout(() => h.select(), 0);   // tocar no campo já troca o horário inteiro
+    h.oninput = e => {
+      if (/^delete/.test(e.inputType || '')) return;
+      let n = h.value.replace(/\D/g, '');
+      if (/^[3-9]/.test(n)) n = '0' + n;            // 7 vira 07
+      n = n.slice(0, 4);
+      h.value = n.length >= 2 ? n.slice(0, 2) + ':' + n.slice(2) : n;
+      if (n.length === 4 && HORA.test(h.value)) (hs[i + 1] || $('#e_obs')).focus();
+    };
+    h.onblur = () => {                               // 8 vira 08:00
+      const n = h.value.replace(/\D/g, '');
+      if (n.length === 1 || n.length === 2) h.value = n.padStart(2, '0') + ':00'; else if (!n) h.value = '';
+    };
+  });
   $('#fDia').onsubmit = async e => {
     e.preventDefault(); erro('');
+    hs.forEach(h => h.onblur());
+    const ruim = hs.findIndex(h => h.value && !HORA.test(h.value));
+    if (ruim >= 0) { erro(`${R[C[ruim]]}: escreva a hora completa, de 00:00 a 23:59.`); hs[ruim].focus(); hs[ruim].select(); return; }
     const v = { obs: $('#e_obs').value, motivo: $('#e_mot') ? $('#e_mot').value : '' }; C.forEach(c => v[c] = $('#e_' + c).value);
     try { const r = await ocupado($('#e_ok'), () => api('salvarDia', token, k, data, v, D.periodo.inicio)); fechar(); receber(r); toast('Dia salvo.'); } catch (x) { erro(x.message); }
   };
