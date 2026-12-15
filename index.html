@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ponto dos Motoristas</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1B5E20">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ponto">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--bg:#EDF1ED;--surface:#FFFFFF;--surface-2:#F3F6F3;--line:#D6DFD6;--fg:#0F1D14;--muted:#566559;--brand:#1B5E20;--brand-soft:#E3F1E4;--brand-ink:#FFFFFF;--head:#1B5E20;--navy:#0B2545;--navy-soft:#E4ECF6;--warn:#8A5A00;--warn-soft:#FFF2D6;--danger:#B3261E;--danger-soft:#FCE8E6;--font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;--plate:'Barlow Condensed','Arial Narrow',Impact,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B120D;--surface:#141F17;--surface-2:#1A2A1F;--line:#2A3B2F;--fg:#E8F0E9;--muted:#9DB1A2;--brand:#55B96F;--brand-soft:#1B3322;--brand-ink:#06130A;--head:#103517;--navy:#8FBBEA;--navy-soft:#16273B;--warn:#F2C26B;--warn-soft:#33290F;--danger:#F2958E;--danger-soft:#3A1A18;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0B120D;--surface:#141F17;--surface-2:#1A2A1F;--line:#2A3B2F;--fg:#E8F0E9;--muted:#9DB1A2;--brand:#55B96F;--brand-soft:#1B3322;--brand-ink:#06130A;--head:#103517;--navy:#8FBBEA;--navy-soft:#16273B;--warn:#F2C26B;--warn-soft:#33290F;--danger:#F2958E;--danger-soft:#3A1A18;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 var(--font);min-height:100vh;overflow-x:clip}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface-2);padding:6px 16px;font-weight:700;font-size:13px}
+button.p{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+button.txt{border:0;background:none;color:var(--brand);font-size:13px}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+label{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin:12px 0 6px}
+input,select{width:100%;height:48px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface-2);font-weight:600;font-size:16px}
+input:focus,select:focus{background:var(--surface);border-color:var(--brand);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 25%,transparent)}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--muted);font-size:12.5px;font-weight:500}
+h2{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);font-weight:800}
+h3{margin:0;font-size:18px;line-height:1.25}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card>h2{margin-bottom:12px}
+.lin{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lin>.g{flex:1 1 150px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:7px;padding:2px 9px;background:var(--brand-soft);color:var(--brand)}
+.tag.am{background:var(--warn-soft);color:var(--warn)}.tag.cz{background:var(--surface-2);color:var(--muted)}
+.err{color:var(--danger);font-weight:700;font-size:13px;margin-top:10px}.err:empty{display:none}
+
+header.top{position:sticky;top:0;z-index:30;background:var(--head);color:#fff;padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px;display:flex;align-items:center;gap:10px}
+.logo{width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.14);display:grid;place-items:center;flex:none}.logo svg{width:18px;height:18px}
+header h1{margin:0;flex:1;font:700 20px/1.1 var(--plate);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{flex:none;border:0;min-height:0;font-size:11px;font-weight:700;padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.18);color:#fff;letter-spacing:.03em;text-transform:uppercase;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+#entrar{max-width:520px;margin:0 auto;padding:32px 16px}
+.hero{background:var(--head);color:#fff;border-radius:18px;padding:26px 20px 46px;text-align:center;margin:4px 0 -22px}
+.hero .ic{width:56px;height:56px;border-radius:16px;background:rgba(255,255,255,.16);display:grid;place-items:center;margin:0 auto 10px}.hero .ic svg{width:32px;height:32px}
+.hero h2{font:700 38px/1 var(--plate);letter-spacing:.01em;color:#fff;margin:0 0 8px}
+.hero p{color:rgba(255,255,255,.88);font-size:15px}
+#fLogin{position:relative;margin:0 10px 14px;box-shadow:0 8px 24px rgba(15,29,20,.14);border-radius:16px}
+#fLogin label:first-child{margin-top:0}
+#fLogin .p{width:100%;min-height:54px;font-size:16px;margin:16px 0 10px}
+#lTroca{display:block;margin:0 auto}
+
+main{display:grid;gap:14px;padding:16px 16px 84px}
+nav{position:fixed;inset:auto 0 0;z-index:30;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -4px 14px rgba(0,0,0,.08);display:flex}
+nav button{flex:1;min-height:50px;padding:0 2px;border:0;border-top:2px solid transparent;border-radius:0;background:none;color:var(--muted);display:grid;justify-items:center;align-content:center;gap:1px;font-size:10.5px;line-height:1.1;position:relative}
+nav svg{width:20px;height:20px}
+nav button[aria-current=page]{color:var(--brand);border-top-color:var(--brand);background:var(--brand-soft)}
+nav i{position:absolute;top:2px;left:calc(50% + 8px);font-style:normal;background:var(--brand);color:var(--brand-ink);border-radius:99px;font-size:9.5px;padding:0 5px;line-height:14px;font-weight:800}
+@media(min-width:900px){
+header.top{padding-left:28px;padding-right:28px}
+nav{inset:42px auto 0 0;width:190px;flex-direction:column;gap:2px;border-top:0;border-right:1px solid var(--line);box-shadow:none;padding:8px}
+nav button{flex:none;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;font-size:14px;border:0;border-radius:10px}
+nav i{position:static;margin-left:auto}
+main{margin-left:190px;max-width:1100px;padding:18px 28px 28px}}
+
+.bate{background:var(--head);color:#fff;border-radius:18px;padding:20px 16px;text-align:center}
+.bate .h{font:700 72px/1 var(--plate);margin:4px 0 14px}
+.bate .p{width:100%;max-width:440px;min-height:64px;font-size:18px;background:#fff;border-color:#fff;color:#1B5E20;border-radius:12px}
+.bate .txt{color:#fff;margin-top:4px}.bate .sub{color:rgba(255,255,255,.88);margin-top:10px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface-2)}
+.facts.c5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.facts div{padding:6px 7px;border-left:1px solid var(--line)}.facts div:first-child{border-left:0}
+.facts span{display:block;font-size:10px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.facts b{display:block;font-size:15px;font-weight:800}
+.facts.g b{font:700 27px/1.15 var(--plate)}.facts.g div{padding:9px}
+.facts .t{background:var(--brand-soft)}.facts .t b{color:var(--brand)}
+.aviso{background:var(--warn-soft);color:var(--warn);border:2px solid var(--warn);border-radius:14px;padding:12px 14px;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 9px}
+.stat span{display:block;font-size:10.5px;font-weight:700;color:var(--muted);line-height:1.2;min-height:2.4em}
+.stat b{display:block;font:700 25px/1.1 var(--plate);white-space:nowrap}
+@media(min-width:600px){.stat span{min-height:0;font-size:12px}.stat{padding:10px 12px}}
+.rec{display:grid;gap:6px;width:100%;text-align:left;font-weight:500;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.rec .cab{display:flex;justify-content:space-between;align-items:center;gap:10px}.rec .cab b{font-size:14px;font-weight:800;overflow-wrap:anywhere}.rec .cab .tag{flex:none}
+button.rec:hover{border-color:var(--brand)}
+.recs{display:grid;gap:8px}
+.dia{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;align-items:center}
+.placa{font:700 18px/24px var(--plate);letter-spacing:.04em;text-align:center;border:2px solid var(--fg);border-top-width:6px;border-radius:6px;background:var(--surface)}
+.placa+small,.dia small{display:block;text-align:center;font-size:11px;font-weight:700;color:var(--muted);margin-top:2px}
+.fds .placa{border-color:var(--muted);color:var(--muted)}
+.rec.vz{padding-block:7px}
+.linha{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.linha:first-of-type{border-top:0}
+.linha b{flex:1 1 220px;font-weight:800}
+dialog{border:0;border-radius:18px;padding:18px;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--surface);color:var(--fg)}
+dialog.larga{width:min(900px,calc(100vw - 24px))}
+dialog::backdrop{background:rgba(5,12,8,.6)}
+.quatro{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{min-height:40px;padding:6px 14px}
+.fim{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}.fim button{flex:1 1 130px}
+.pin{font:700 46px/1.1 var(--plate);letter-spacing:.12em;text-align:center;padding:10px;margin:12px 0;border-radius:10px;background:var(--warn-soft);color:var(--warn)}
+.papel{overflow-x:auto;border:1px solid var(--line);padding:10px;margin-top:12px;background:#fff;border-radius:10px}.papel>div{min-width:700px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);z-index:70;background:var(--brand);color:var(--brand-ink);border-radius:12px;font-weight:700;font-size:13px;padding:10px 16px;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;transform:none}#toast{transform:translateX(-50%)}}
+@media(max-width:599px){#quem{display:none}.stat b{font-size:22px}.facts.c5 div{padding:5px 4px}.facts.c5 span{font-size:9.5px;letter-spacing:-.02em}.facts.c5 b{font-size:13.5px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="logo"><svg fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div><h1>Ponto dos Motoristas</h1><span class="pill" id="quem" hidden></span><button class="pill" id="sair" hidden>Sair</button></header>
+<section id="carrega"><main><p class="sub" style="text-align:center;padding:40px 0">Carregando…</p></main></section>
+<section id="entrar" hidden>
+  <div class="hero"><div class="ic"><svg fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div><h2>Ponto dos Motoristas</h2><p id="lTexto">Entre com seu nome e PIN para registrar seus horários.</p></div>
+  <form class="card" id="fLogin">
+    <div id="cMot"><label for="lMot">Motorista</label><select id="lMot"><option value="">Carregando…</option></select></div>
+    <div id="cAdm" hidden><label for="lAdm">Nome do administrador</label><input id="lAdm" autocomplete="username"></div>
+    <label for="lPin">PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="••••">
+    <p class="err" id="lErr" role="alert"></p>
+    <button class="p" id="lOk">Entrar</button>
+    <p class="sub" id="lDica">Não sabe seu PIN? Peça à administração.</p>
+  </form>
+  <button class="txt" type="button" id="lTroca">Acesso da administração</button>
+  <div class="card" id="atalho" style="margin:14px 10px"><h2>Atalho no celular</h2><p class="sub">Android: menu ⋮ do Chrome, <b>Adicionar à tela inicial</b>. iPhone: <b>Compartilhar</b>, <b>Adicionar à Tela de Início</b>.</p></div>
+</section>
+<div id="app" hidden><nav id="menu" aria-label="Menu"></nav><main id="tela"></main></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>window.PONTO_API="https://script.google.com/macros/s/AKfycbzkhsDHMzCXuxxIdcLeDmxRLx1VCGs0SZV8tvfSIvP3FFtWhTWGMFLQUGNEfMv5fCg8Dg/exec";if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+const br = d => d.split('-').reverse().join('/'), brc = d => br(d).slice(0, 5);
+const curto = n => { const p = n.split(' '); return p.length > 2 ? p[0] + ' ' + p[p.length - 1] : n; };
+const C = ['entrada', 'saidaInt', 'retornoInt', 'saida'];
+const R = { entrada: 'Entrada', saidaInt: 'Saída intervalo', retornoInt: 'Retorno intervalo', saida: 'Saída' };
+const CR = { entrada: 'Entrada', saidaInt: 'Saída int.', retornoInt: 'Retorno', saida: 'Saída' };
+const DS = { 'DOMINGO': 'Dom', 'SEGUNDA-FEIRA': 'Seg', 'TERÇA-FEIRA': 'Ter', 'QUARTA-FEIRA': 'Qua', 'QUINTA-FEIRA': 'Qui', 'SEXTA-FEIRA': 'Sex', 'SÁBADO': 'Sáb' };
+const guarda = {
+  ler(k) { try { return JSON.parse(localStorage.getItem('ponto_' + k)); } catch (e) { return null; } },
+  por(k, v) { try { v === null ? localStorage.removeItem('ponto_' + k) : localStorage.setItem('ponto_' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+let token = guarda.ler('token'), D = null, aba = '', aberta = '', dif = 0, adm = false, relogio = 0, enviando = false;
+let fila = guarda.ler('fila') || [];
+
+/* ---------- servidor ---------- */
+const bruto = (fn, args) => window.PONTO_API ? web(fn, args) : new Promise((ok, ruim) => {
+  const t = setTimeout(() => ruim({ rede: true, message: 'Sem resposta. Verifique a internet.' }), 45000);
+  google.script.run
+    .withSuccessHandler(r => { clearTimeout(t); ok(r); })
+    .withFailureHandler(() => { clearTimeout(t); ruim({ rede: true, message: 'Sem conexão. Tente de novo.' }); })[fn](...args);
+});
+async function web(fn, args) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 60000);
+  try { return await (await fetch(window.PONTO_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }), signal: c.signal })).json(); }
+  catch (e) { throw { rede: true, message: 'Sem conexão. Tente de novo.' }; } finally { clearTimeout(t); }
+}
+async function api(fn, ...args) {
+  if (navigator.onLine === false) throw { rede: true, message: 'Sem internet agora.' };
+  const r = await bruto(fn, args);
+  if (r && r.error === 'sessao') { sair(); throw { message: 'Sua sessão terminou. Entre de novo.' }; }
+  if (r && r.error) throw { message: r.error };
+  return r;
+}
+function receber(r) { D = r; dif = r.agora - Date.now(); if (!eAdmin() && r.periodo.inicio === r.atual) guarda.por('tela', r); desenhar(); }
+// última tela do motorista guardada no aparelho: abre na hora e funciona sem internet
+function doAparelho() {
+  const r = guarda.ler('tela'); if (!r || !token || token.split('.')[0] !== r.user.key) return false;
+  const h = diaIso(Date.now()), x = r.recentes[0];
+  if (h !== r.hoje) {
+    const vazio = d => ({ data: d, dia: new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' }).format(new Date(d)).toUpperCase(), entrada: '', saidaInt: '', retornoInt: '', saida: '', obs: '', origem: {}, alertas: [] });
+    const o = new Date(Date.parse(h) - 864e5).toISOString().slice(0, 10);
+    x.ontem = r.hoje === o ? x.hoje : vazio(o); x.hoje = vazio(h); r.hoje = h;
+  }
+  D = r; dif = 0; desenhar(); return true;
+}
+async function ocupado(b, f) {
+  if (b) b.disabled = true;
+  try { return await f(); } finally { if (b) b.disabled = false; }
+}
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500); }
+
+/* ---------- entrada ---------- */
+async function telaEntrar() {
+  $('#carrega').hidden = $('#app').hidden = $('#quem').hidden = $('#sair').hidden = true; $('#entrar').hidden = false; $('#lPin').value = '';
+  try {
+    const i = await api('publicInfo'), u = guarda.ler('ultimo');
+    $('#lMot').innerHTML = '<option value="">Escolha seu nome</option>' + i.motoristas.map(m => `<option value="${esc(m.key)}"${m.key === u ? ' selected' : ''}>${esc(m.nome)}</option>`).join('');
+  } catch (e) { $('#lErr').textContent = e.message; }
+}
+$('#lTroca').onclick = () => {
+  adm = !adm; $('#cMot').hidden = adm; $('#cAdm').hidden = !adm; $('#lErr').textContent = '';
+  $('#lTroca').textContent = adm ? 'Voltar ao acesso de motorista' : 'Acesso da administração'; $('#lDica').hidden = adm; $('#lTexto').hidden = adm;
+};
+$('#fLogin').onsubmit = e => {
+  e.preventDefault();
+  const q = adm ? $('#lAdm').value : $('#lMot').value, pin = $('#lPin').value;
+  if (!q || !pin) { $('#lErr').textContent = adm ? 'Preencha nome e PIN.' : 'Escolha seu nome e digite o PIN.'; return; }
+  $('#lErr').textContent = '';
+  ocupado($('#lOk'), () => entrar(q, pin)).catch(x => $('#lErr').textContent = x.message);
+};
+async function entrar(q, pin) {
+  const r = await api('login', q, pin);
+  token = r.token; guarda.por('token', token);
+  const b = await api('bootstrap', token);
+  if (b.user.papel === 'motorista') guarda.por('ultimo', b.user.key);
+  aba = ''; aberta = ''; receber(b); enviarFila();
+}
+function sair() { token = null; D = null; guarda.por('token', null); guarda.por('tela', null); clearInterval(relogio); if ($('#dlg').open) $('#dlg').close(); telaEntrar(); }
+
+/* ---------- desenho ---------- */
+const ic = p => `<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const IC = { painel: ic('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>'), hoje: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'), folhas: ic('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'), cad: ic('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="18" r="2"/>'), conta: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>') };
+const stat = (t, v) => `<div class="stat num"><span>${t}</span><b>${v}</b></div>`;
+const facts = (d, cls, pend = {}) => `<div class="facts num ${cls || ''}">${C.map(c => `<div><span>${CR[c]}</span><b>${d[c] || '–'}</b>${pend[c] ? '<span class="tag am">a enviar</span>' : ''}</div>`).join('')}${/c5/.test(cls) ? `<div class="t"><span>Horas</span><b>${d.total ? hm(d.total) : '–'}</b></div>` : ''}</div>`;
+const eAdmin = () => D.user.papel === 'admin';
+function desenhar() {
+  $('#carrega').hidden = $('#entrar').hidden = true; $('#app').hidden = $('#quem').hidden = $('#sair').hidden = false;
+  $('#quem').textContent = eAdmin() ? 'Acesso geral' : curto(D.user.nome);
+  const abas = eAdmin() ? [['painel', 'Painel'], ['folhas', 'Folhas'], ['cad', 'Cadastros']] : [['hoje', 'Hoje'], ['folhas', 'Minha folha'], ['conta', 'Conta']];
+  if (!aba) aba = abas[0][0];
+  $('#menu').innerHTML = abas.map(a => `<button data-aba="${a[0]}"${a[0] === aba ? ' aria-current="page"' : ''}>${IC[a[0]]}${a[1]}${a[0] === 'hoje' && fila.length ? `<i>${fila.length}</i>` : ''}</button>`).join('');
+  clearInterval(relogio);
+  $('#tela').innerHTML = { hoje: tHoje, painel: tPainel, folhas: tFolhas, cad: tCad, conta: tConta }[aba]();
+  if (aba === 'hoje') { tic(); relogio = setInterval(tic, 1000); }
+}
+$('#menu').onclick = e => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; aberta = ''; desenhar(); scrollTo(0, 0); } };
+
+const agoraTxt = (o, ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', ...o }).format(ms ?? Date.now() + dif);
+const diaIso = ms => agoraTxt({ year: 'numeric', month: '2-digit', day: '2-digit' }, ms).split('/').reverse().join('-');
+function tic() {
+  const h = $('#hora'); if (!h) return;
+  h.textContent = agoraTxt({ hour: '2-digit', minute: '2-digit' });
+  if (diaIso() !== D.hoje && !h.dataset.v) { h.dataset.v = 1; api('bootstrap', token).then(receber).catch(() => {}); }
+}
+
+/* motorista: hoje */
+function comFila(d) {
+  const x = { ...d, pend: {} };
+  fila.filter(q => q.key === D.user.key && q.data === d.data).forEach(q => { if (!x[q.campo]) { x[q.campo] = agoraTxt({ hour: '2-digit', minute: '2-digit' }, q.quando); x.pend[q.campo] = 1; } });
+  return x;
+}
+// antes das 5h, uma jornada de ontem ainda aberta continua valendo (viagem que passou da meia-noite)
+let novoDia = false;
+function diaAtivo() {
+  const r = D.recentes[0], h = comFila(r.hoje), o = comFila(r.ontem);
+  const virou = !novoDia && !h.entrada && o.entrada && !o.saida && !(o.saidaInt && !o.retornoInt) && +agoraTxt({ hour: '2-digit', hourCycle: 'h23' }) < 5;
+  return virou ? { d: o, ontem: true } : { d: h, ontem: false };
+}
+const proxima = d => d.saida ? '' : !d.entrada ? 'entrada' : !d.saidaInt ? 'saidaInt' : !d.retornoInt ? 'retornoInt' : 'saida';
+const BT = { entrada: 'Registrar entrada', saidaInt: 'Sair para o intervalo', retornoInt: 'Voltar do intervalo', saida: 'Registrar saída' };
+function tHoje() {
+  const { d, ontem } = diaAtivo(), p = proxima(d), n = fila.filter(q => q.key === D.user.key).length;
+  const falta = D.folhas[0] && !D.folhas[0].fechadoEm && !D.folhas[0].confirmadoEm ? D.folhas[0].dias.filter(x => x.alertas.includes('Horário faltando')) : [];
+  return `<section class="bate"><p>${esc(d.dia.toLowerCase().replace(/^./, c => c.toUpperCase()))}, ${br(d.data)}${ontem ? ' (dia que começou ontem)' : ''}</p><p class="h num" id="hora"></p>
+    ${p ? `<button class="p" data-bate="${p}">${BT[p]}</button>` : '<p style="font-size:18px;font-weight:700">Dia encerrado. Bom descanso.</p>'}
+    ${p === 'saidaInt' ? '<button class="txt" data-bate="saida">Encerrar o dia sem intervalo</button>' : ''}
+    ${p === 'retornoInt' ? '<p class="sub">Se o dia terminou, não precisa registrar mais nada.</p>' : ''}
+    ${ontem ? '<button class="txt" id="novoDia">Começar um dia novo</button>' : ''}</section>
+  ${facts(d, 'g', d.pend)}
+  <div class="lin"><button class="g" data-edit="${d.data}">Preencher horários ou observação</button></div>
+  ${d.obs ? `<p class="card">Observação: ${esc(d.obs)}</p>` : ''}
+  ${n ? `<p class="aviso">${n} registro${n > 1 ? 's' : ''} guardado${n > 1 ? 's' : ''} no celular. ${window.PONTO_API ? 'O envio é automático quando a internet voltar.' : 'Envio automático quando a internet voltar. Não feche esta página.'}</p>` : ''}
+  ${falta.length ? `<section class="card"><h2>Dias para completar</h2><div class="chips">${falta.map(x => `<button data-edit="${x.data}">${DS[x.dia]} ${brc(x.data)}</button>`).join('')}</div></section>` : ''}`;
+}
+function bater(campo) {
+  const { d } = diaAtivo(), quando = Date.now() + dif;
+  const h = agoraTxt({ hour: '2-digit', minute: '2-digit' }, quando);
+  abrir(`<h3>${R[campo]} às ${h}?</h3><p class="sub" style="margin-top:6px">${DS[d.dia]}, ${br(d.data)}</p><p class="err"></p><div class="fim"><button data-x>Voltar</button><button class="p" id="sim">Confirmar</button></div>`);
+  $('#sim').onclick = async e => {
+    const ms = Date.now() + dif;
+    try { const r = await ocupado(e.target, () => fila.some(q => q.key === D.user.key) ? Promise.reject({ rede: true }) : api('baterPonto', token, d.data, campo)); fechar(); receber(r); toast(R[campo] + ' registrada.'); }
+    catch (x) {
+      if (!x.rede) { erro(x.message); return; }
+      fila.push({ key: D.user.key, data: d.data, campo, quando: ms });
+      const salvo = guarda.por('fila', fila);
+      fechar(); desenhar(); toast(salvo ? 'Sem internet: horário guardado no celular.' : 'Sem internet: mantenha esta página aberta até enviar.');
+      enviarFila();
+    }
+  };
+}
+async function enviarFila() {
+  if (enviando || !token || !D || eAdmin()) return;
+  enviando = true;
+  try {
+    let q;
+    while ((q = fila.find(x => x.key === D.user.key))) {
+      try { const r = await api('baterPonto', token, q.data, q.campo, q.quando); fila = fila.filter(x => x !== q); guarda.por('fila', fila); receber(r); }
+      catch (x) {
+        if (x.rede || !token) break;
+        fila = fila.filter(y => y !== q); guarda.por('fila', fila); desenhar();
+        toast(`${R[q.campo]} de ${brc(q.data)} às ${agoraTxt({ hour: '2-digit', minute: '2-digit' }, q.quando)} não entrou: ${x.message}`);
+      }
+    }
+  } finally { enviando = false; }
+}
+addEventListener('online', enviarFila); setInterval(() => { if (fila.length) enviarFila(); }, 60000);
+
+/* folhas */
+const selPer = () => `<div class="g"><label for="per" style="margin-top:0">Período</label><select id="per">${[['Atual', p => p.inicio === D.atual], ['Próximos', p => p.inicio > D.atual], ['Anteriores', p => p.inicio < D.atual]].map(([t, f]) => { const l = D.periodos.filter(f); if (t === 'Próximos') l.reverse(); return `<optgroup label="${t}">${l.map(p => `<option value="${p.inicio}"${p.inicio === D.periodo.inicio ? ' selected' : ''}>${br(p.inicio)} a ${br(p.fim)}</option>`).join('')}</optgroup>`; }).join('')}</select></div>`;
+const estado = f => f.inicio > D.hoje ? '<span class="tag cz">Ainda não começou</span>' : f.fechadoEm ? '<span class="tag">Fechada</span>' : f.confirmadoEm ? '<span class="tag">Confirmada pelo motorista</span>' : '<span class="tag cz">Aberta</span>';
+function tFolhas() {
+  if (!eAdmin()) return selPer().replace('class="g"', 'class="card"') + umaFolha(D.folhas[0]);
+  const f = aberta && D.folhas.find(x => x.driverKey === aberta);
+  if (f) return `<div><button class="txt" id="volta" style="padding-left:0">Todas as folhas</button></div><h3>${esc(f.nome)}</h3>` + umaFolha(f);
+  return `<div class="lin" style="align-items:flex-end">${selPer()}<button id="csv">Planilha do período</button></div>
+  <div class="recs">${D.folhas.map(x => `<button class="rec" data-folha="${esc(x.driverKey)}"><span class="cab"><b>${esc(x.nome)}</b>${estado(x)}</span>
+  <span class="sub num">${x.tot.dias} dias, ${hm(x.tot.total)} trabalhadas${x.tot.domFer ? ', ' + hm(x.tot.domFer) + ' em domingo/feriado' : ''}${x.tot.alertas ? ` <span class="tag am">${x.tot.alertas} para conferir</span>` : ''}</span></button>`).join('') || '<p class="card">Nenhum motorista cadastrado.</p>'}</div>`;
+}
+function umaFolha(f) {
+  const acabou = D.hoje >= f.fim, a = eAdmin();
+  return `<section class="kpis">${[['Dias', f.tot.dias], ['Horas trabalhadas', hm(f.tot.total)], ['Domingo e feriado', hm(f.tot.domFer)], ['Noturno 22h às 5h', hm(f.tot.noturno)]].map(x => stat(x[0], x[1])).join('')}</section>
+  <div class="lin">${estado(f)}<button data-ver="${esc(f.driverKey)}">Ver folha impressa</button>
+  ${a ? (f.fechadoEm ? `<button data-fecha="0">Reabrir folha</button>` : acabou ? `<button class="p" data-fecha="1">Fechar folha</button>` : '') : (acabou && !f.confirmadoEm && !f.fechadoEm ? '<button class="p" id="conf">Conferi e confirmo</button>' : '')}</div>
+  <section class="recs">${f.dias.map(d => {
+    const pode = d.data <= D.hoje, al = pode ? d.alertas : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
+    return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
+  }).join('')}</section><p class="sub">Toque em um dia para preencher ou corrigir.</p>`;
+}
+const dono = () => eAdmin() ? aberta : D.user.key;
+function achaDia(data) {
+  const f = D.folhas.find(x => x.driverKey === dono());
+  const d = f && f.dias.find(x => x.data === data); if (d) return d;
+  const r = D.recentes.find(x => x.key === dono()); return r && [r.hoje, r.ontem].find(x => x.data === data);
+}
+function editar(data) {
+  const d = achaDia(data), k = dono(); if (!d) return;
+  if (fila.some(q => q.key === k)) { toast('Espere o envio dos registros guardados.'); return; }
+  abrir(`<form id="fDia"><h3>${DS[d.dia]}, ${br(data)}</h3><div class="quatro">${C.map(c => `<div><label for="e_${c}">${R[c]}</label><input type="time" id="e_${c}" value="${d[c]}"></div>`).join('')}</div>
+  <label for="e_obs">Observação</label><input id="e_obs" maxlength="200" value="${esc(d.obs)}"><div class="chips">${['Folga', 'Viagem', 'Férias', 'Atestado', 'Falta'].map(x => `<button type="button" data-chip="${x}">${x}</button>`).join('')}</div>
+  ${C.some(c => d[c]) ? '<label for="e_mot">Motivo da correção</label><input id="e_mot" maxlength="200" placeholder="Obrigatório se mudar um horário já registrado">' : ''}
+  <p class="err" role="alert"></p><div class="fim"><button type="button" data-x>Cancelar</button><button class="p" id="e_ok">Salvar</button></div><div id="e_hist"></div></form>`);
+  $('#fDia').onsubmit = async e => {
+    e.preventDefault(); erro('');
+    const v = { obs: $('#e_obs').value, motivo: $('#e_mot') ? $('#e_mot').value : '' }; C.forEach(c => v[c] = $('#e_' + c).value);
+    try { const r = await ocupado($('#e_ok'), () => api('salvarDia', token, k, data, v, D.periodo.inicio)); fechar(); receber(r); toast('Dia salvo.'); } catch (x) { erro(x.message); }
+  };
+  api('historicoDia', token, k, data).then(h => {
+    if (h.length && $('#e_hist')) $('#e_hist').innerHTML = '<h2 style="margin-top:20px">Alterações neste dia</h2>' + h.map(a => `<p class="sub" style="margin-top:6px">${esc(a.quando)}, ${esc(a.quem)}: ${esc(a.campo)} de ${esc(a.antes || 'vazio')} para ${esc(a.depois || 'vazio')}${a.motivo ? '. Motivo: ' + esc(a.motivo) : ''}</p>`).join('');
+  }).catch(() => {});
+}
+async function verFolha(k) {
+  const ini = D.periodo.inicio;
+  abrir('<p>Montando a folha…</p>', true);
+  try {
+    const r = await api('verFolha', token, k, ini);
+    $('#dlg').innerHTML = `<div class="lin"><h3 class="g">Folha de ponto</h3><button data-x>Fechar</button><button class="p" id="pdf">Baixar PDF</button></div><p class="err"></p><div class="papel">${r.html}</div>`;
+    $('#pdf').onclick = async e => {
+      if (window.TESTE) { erro('O PDF é gerado pelo Google no app instalado. Nesta página de teste, veja o modelo abaixo.'); return; }
+      try {
+        const p = await ocupado(e.target, () => api('gerarPdf', token, k, ini));
+        baixar(p.nome, new Blob([Uint8Array.from(atob(p.base64), c => c.charCodeAt(0))], { type: 'application/pdf' }));
+      } catch (x) { erro(x.message); }
+    };
+  } catch (x) { fechar(); toast(x.message); }
+}
+function baixar(nome, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+function csv() {
+  if (window.TESTE) { toast('O download funciona no app instalado.'); return; }
+  const l = [['DIA', 'DATA', 'NOME (COLABORADOR)', 'ENTRADA', 'SAÍDA INTERVALO', 'RETORNO INTERVALO', 'SAÍDA', 'OBS', 'HORAS', 'DOMINGO/FERIADO', 'NOTURNO', 'CONFERIR']];
+  D.folhas.forEach(f => f.dias.filter(d => d.data <= D.hoje).forEach(d => l.push([d.dia, br(d.data), f.nome.toUpperCase(), ...C.map(c => d[c]), d.obs, hm(d.total), hm(d.domFer), hm(d.noturno), d.alertas.join(' | ')])));
+  baixar(`Ponto ${D.periodo.inicio} a ${D.periodo.fim}.csv`, new Blob(['﻿' + l.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n')], { type: 'text/csv' }));
+}
+
+/* admin: painel */
+function tPainel() {
+  const st = d => !d.entrada ? (d.obs ? ['cz', d.obs] : ['cz', 'Sem registro']) : d.saida ? ['', 'Encerrou'] : d.retornoInt || !d.saidaInt ? ['', 'Trabalhando'] : ['am', 'Saiu para intervalo'];
+  const al = D.folhas.flatMap(f => f.dias.filter(d => d.alertas.length && d.data <= D.hoje).map(d => ({ f, d }))).sort((a, b) => b.d.data.localeCompare(a.d.data));
+  const n = k => D.recentes.filter(r => st(r.hoje)[1] === k).length, soma = D.folhas.reduce((a, f) => a + f.tot.total, 0);
+  return `<section class="kpis">${stat('Trabalhando agora', n('Trabalhando'))}${stat('No intervalo', n('Saiu para intervalo'))}${stat('Sem registro hoje', n('Sem registro'))}${stat('Horas no período', hm(soma))}</section>
+  <h2>Hoje, ${br(D.hoje)}</h2><section class="recs">${D.recentes.map(r => { const s = st(r.hoje); return `<button class="rec" data-folha="${esc(r.key)}"><span class="cab"><b>${esc(r.nome)}</b><span class="tag ${s[0]}">${esc(s[1])}</span></span>${C.some(c => r.hoje[c]) ? facts(r.hoje, 'c5') : ''}</button>`; }).join('') || '<p class="card">Cadastre os motoristas em Cadastros.</p>'}</section>
+  ${selPer().replace('class="g"', 'class="card"')}
+  <h2>Para conferir</h2><section class="recs">${al.slice(0, 40).map(x => `<button class="rec" data-folha="${esc(x.f.driverKey)}" data-dia="${x.d.data}"><span class="cab"><b>${esc(curto(x.f.nome))}</b><span class="sub">${DS[x.d.dia]} ${brc(x.d.data)}</span></span><span class="lin">${x.d.alertas.map(y => `<span class="tag am">${esc(y)}</span>`).join('')}</span></button>`).join('') || '<p class="card">Nada para conferir neste período.</p>'}${al.length > 40 ? `<p class="sub">Mais ${al.length - 40} nas folhas de cada motorista.</p>` : ''}</section>`;
+}
+
+/* admin: cadastros */
+const REG = [['minIntervalo', 'Avisar intervalo menor que'], ['minDescanso', 'Avisar descanso entre dias menor que']];
+function tCad() {
+  const r = D.regras;
+  return `<section class="card"><h2>Motoristas</h2>${D.usuarios.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b><button data-pin="${esc(u.key)}">Gerar PIN</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button></div>`).join('')}
+  <form class="linha" id="fNovo"><input class="g" id="nNome" aria-label="Nome do novo motorista" placeholder="Nome completo do novo motorista"><button class="p">Adicionar</button></form></section>
+  <form class="card" id="fReg"><h2>Regras</h2><p class="sub">A jornada é livre. Estes avisos aparecem para conferência; use 0:00 para desligar.</p><div class="quatro">${REG.map(x => `<div><label for="r_${x[0]}">${x[1]}</label><input id="r_${x[0]}" placeholder="1:00" value="${hm(r[x[0]])}"></div>`).join('')}</div>
+  <label for="r_fer">Feriados locais e móveis</label><input id="r_fer" placeholder="Ex.: 26/03/2027, 02/07/2027" value="${r.feriados.map(br).join(', ')}"><p class="sub">Os feriados nacionais de data fixa já estão incluídos.</p><p class="err" id="rErr"></p><div class="fim"><button class="p">Salvar regras</button></div></form>` + tConta();
+}
+function tConta() {
+  return `<form class="card" id="fPin"><h2>Minha conta</h2><p><b>${esc(D.user.nome)}</b></p><div class="quatro"><div><label for="p1">PIN atual</label><input id="p1" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></div><div><label for="p2">PIN novo</label><input id="p2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div></div><p class="err" id="pErr"></p><div class="fim"><button class="p">Trocar PIN</button></div></form>`;
+}
+function mostraPin(r) {
+  const msg = `Ponto dos Motoristas\nNome: ${r.nome}\nPIN: ${r.pin}`;
+  abrir(`<h3>PIN de ${esc(curto(r.nome))}</h3><p class="pin num">${r.pin}</p><p class="sub">Anote ou envie agora: ele não aparece de novo.</p><div class="fim"><button data-x>Fechar</button><button class="p" id="cop">Copiar mensagem</button></div>`);
+  $('#cop').onclick = () => navigator.clipboard.writeText(msg).then(() => toast('Mensagem copiada.'), () => toast('Não deu para copiar. Anote o PIN.'));
+}
+function pergunta(titulo, texto, botao, f) {
+  abrir(`<h3>${esc(titulo)}</h3><p style="margin-top:8px">${esc(texto)}</p><p class="err"></p><div class="fim"><button data-x>Voltar</button><button class="p" id="sim">${esc(botao)}</button></div>`);
+  $('#sim').onclick = async e => { try { const r = await ocupado(e.target, f); fechar(); if (r.pin) mostraPin(r); else receber(r); } catch (x) { erro(x.message); } };
+}
+
+/* janelas e cliques */
+function abrir(h, larga) { const d = $('#dlg'); d.className = larga ? 'larga' : ''; d.innerHTML = h; if (!d.open) d.showModal(); }
+function fechar() { $('#dlg').close(); }
+function erro(m) { const e = $('#dlg .err'); if (e) e.textContent = m; }
+$('#dlg').onclick = e => { if (e.target.closest('[data-x]')) fechar(); const c = e.target.closest('[data-chip]'); if (c) $('#e_obs').value = c.dataset.chip; };
+$('#sair').onclick = () => { abrir(`<h3>Sair do app?</h3><p style="margin-top:8px">${fila.length ? 'Há registros guardados no celular que ainda não foram enviados. Eles ficam guardados até você entrar de novo.' : 'Você vai precisar do PIN para entrar de novo.'}</p><div class="fim"><button data-x>Voltar</button><button class="p" id="sim">Sair</button></div>`); $('#sim').onclick = sair; };
+$('#tela').onclick = e => {
+  const t = s => e.target.closest(s); let b;
+  if ((b = t('[data-bate]'))) bater(b.dataset.bate);
+  else if ((b = t('[data-edit]'))) editar(b.dataset.edit);
+  else if ((b = t('button[data-d]'))) editar(b.dataset.d);
+  else if ((b = t('[data-folha]'))) { aberta = b.dataset.folha; aba = 'folhas'; desenhar(); scrollTo(0, 0); if (b.dataset.dia) editar(b.dataset.dia); }
+  else if ((b = t('[data-ver]'))) verFolha(b.dataset.ver);
+  else if (t('#volta')) { aberta = ''; desenhar(); }
+  else if (t('#novoDia')) { novoDia = true; desenhar(); }
+  else if (t('#csv')) csv();
+  else if (t('#conf')) pergunta('Confirmar a folha?', 'Depois de confirmar, só o administrador pode corrigir os horários deste período.', 'Confirmar', () => api('confirmarFolha', token, D.periodo.inicio));
+  else if ((b = t('[data-fecha]'))) { const f = b.dataset.fecha === '1', k = aberta, i = D.periodo.inicio; pergunta(f ? 'Fechar a folha?' : 'Reabrir a folha?', f ? 'Ninguém altera os horários enquanto a folha estiver fechada. Você pode reabrir.' : 'Os horários voltam a aceitar correção.', f ? 'Fechar folha' : 'Reabrir folha', () => api('fecharFolha', token, k, i, f)); }
+  else if ((b = t('[data-pin]'))) { const k = b.dataset.pin; pergunta('Gerar PIN novo?', 'O PIN anterior deixa de funcionar.', 'Gerar PIN', () => api('userResetPin', token, k)); }
+  else if ((b = t('[data-ativo]'))) { const k = b.dataset.ativo, v = !!b.dataset.v; pergunta(v ? 'Ativar motorista?' : 'Desativar motorista?', v ? 'Ele volta a entrar com o PIN que tinha.' : 'Ele não consegue mais entrar. Os registros continuam guardados.', v ? 'Ativar' : 'Desativar', () => api('userAtivo', token, k, v)); }
+};
+$('#tela').onchange = async e => {
+  if (e.target.id !== 'per') return;
+  const ini = e.target.value;
+  try { receber(await ocupado(e.target, () => api('bootstrap', token, ini))); } catch (x) { toast(x.message); desenhar(); }
+};
+$('#tela').onsubmit = async e => {
+  e.preventDefault(); const id = e.target.id, b = e.submitter;
+  try {
+    if (id === 'fNovo') { const r = await ocupado(b, () => api('userCreate', token, $('#nNome').value)); mostraPin(r); receber(await api('bootstrap', token, D.periodo.inicio)); }
+    if (id === 'fReg') {
+      $('#rErr').textContent = ''; const r = {};
+      REG.forEach(x => { const v = $('#r_' + x[0]).value.trim(); const m = /^(\d{1,2})(?::([0-5]\d))?$/.exec(v); if (!m) throw { message: `${x[1]}: use o formato 1:00.`, onde: '#rErr' }; r[x[0]] = m[1] * 60 + +(m[2] || 0); });
+      r.feriados = $('#r_fer').value.split(/[,;\s]+/).filter(Boolean).map(x => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(x); if (!m) throw { message: 'Feriados: use datas como 02/07/2027, separadas por vírgula.', onde: '#rErr' }; return `${m[3]}-${m[2]}-${m[1]}`; });
+      receber(await ocupado(b, () => api('salvarRegras', token, r, D.periodo.inicio))); toast('Regras salvas.');
+    }
+    if (id === 'fPin') { $('#pErr').textContent = ''; const r = await ocupado(b, () => api('changePin', token, $('#p1').value, $('#p2').value)); token = r.token; guarda.por('token', token); e.target.reset(); toast('PIN trocado.'); }
+  } catch (x) { const o = x.onde || (id === 'fReg' ? '#rErr' : id === 'fPin' ? '#pErr' : ''); if (o && $(o)) $(o).textContent = x.message; else toast(x.message); }
+};
+
+if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('#atalho').hidden = true;
+if (!token) telaEntrar();
+else {
+  const tem = doAparelho();
+  api('bootstrap', token).then(r => { receber(r); enviarFila(); }).catch(x => { if (token && !tem) { telaEntrar(); $('#lErr').textContent = x.message; } });
+}
+window.PONTO = { entrar };
+}
+</script>
+</body>
+</html>
