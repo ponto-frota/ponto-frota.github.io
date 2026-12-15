@@ -111,6 +111,8 @@ dialog::backdrop{background:rgba(5,12,8,.6)}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);z-index:70;background:var(--brand);color:var(--brand-ink);border-radius:12px;font-weight:700;font-size:13px;padding:10px 16px;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;transform:none}#toast{transform:translateX(-50%)}}
 @media(max-width:599px){#quem{display:none}.stat b{font-size:22px}.facts.c5 div{padding:5px 4px}.facts.c5 span{font-size:9.5px;letter-spacing:-.02em}.facts.c5 b{font-size:13.5px}}
+textarea{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface-2);color:inherit;font:13px/1.45 var(--font);resize:vertical}
+a.bt{flex:1 1 130px;min-height:44px;display:grid;place-items:center;border-radius:10px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:13px;text-decoration:none}
 </style>
 </head>
 <body>
@@ -387,7 +389,7 @@ function tPainel() {
 const REG = [['minIntervalo', 'Avisar intervalo menor que'], ['minDescanso', 'Avisar descanso entre dias menor que']];
 function tCad() {
   const r = D.regras;
-  return `<section class="card"><h2>Motoristas</h2>${D.usuarios.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b><button data-pin="${esc(u.key)}">Gerar PIN</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button></div>`).join('')}
+  return `<section class="card"><h2>Motoristas</h2><p class="sub">Toque em <b>Gerar PIN e mensagem</b> para enviar o acesso completo pelo WhatsApp.</p>${D.usuarios.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b><button data-pin="${esc(u.key)}">Gerar PIN e mensagem</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button></div>`).join('')}
   <form class="linha" id="fNovo"><input class="g" id="nNome" aria-label="Nome do novo motorista" placeholder="Nome completo do novo motorista"><button class="p">Adicionar</button></form></section>
   <form class="card" id="fReg"><h2>Regras</h2><p class="sub">A jornada é livre. Estes avisos aparecem para conferência; use 0:00 para desligar.</p><div class="quatro">${REG.map(x => `<div><label for="r_${x[0]}">${x[1]}</label><input id="r_${x[0]}" placeholder="1:00" value="${hm(r[x[0]])}"></div>`).join('')}</div>
   <label for="r_fer">Feriados locais e móveis</label><input id="r_fer" placeholder="Ex.: 26/03/2027, 02/07/2027" value="${r.feriados.map(br).join(', ')}"><p class="sub">Os feriados nacionais de data fixa já estão incluídos.</p><p class="err" id="rErr"></p><div class="fim"><button class="p">Salvar regras</button></div></form>` + tConta();
@@ -395,10 +397,17 @@ function tCad() {
 function tConta() {
   return `<form class="card" id="fPin"><h2>Minha conta</h2><p><b>${esc(D.user.nome)}</b></p><div class="quatro"><div><label for="p1">PIN atual</label><input id="p1" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></div><div><label for="p2">PIN novo</label><input id="p2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div></div><p class="err" id="pErr"></p><div class="fim"><button class="p">Trocar PIN</button></div></form>`;
 }
+const LINK = 'https://ponto-frota.github.io/';
 function mostraPin(r) {
-  const msg = `Ponto dos Motoristas\nNome: ${r.nome}\nPIN: ${r.pin}`;
-  abrir(`<h3>PIN de ${esc(curto(r.nome))}</h3><p class="pin num">${r.pin}</p><p class="sub">Anote ou envie agora: ele não aparece de novo.</p><div class="fim"><button data-x>Fechar</button><button class="p" id="cop">Copiar mensagem</button></div>`);
-  $('#cop').onclick = () => navigator.clipboard.writeText(msg).then(() => toast('Mensagem copiada.'), () => toast('Não deu para copiar. Anote o PIN.'));
+  const msg = `*Ponto dos Motoristas*\n${r.nome.split(' ')[0]}, seu acesso:\n\nUsuário: *${r.nome}*\nPIN: *${r.pin}*\n\nAbra o link: ${LINK}\nEscolha seu nome e digite o PIN.\n\nPara deixar o ícone no celular:\nAndroid: menu ⋮ do Chrome > Adicionar à tela inicial.\niPhone: no Safari, Compartilhar > Adicionar à Tela de Início.\n\nDepois você pode trocar o PIN em Conta.`;
+  abrir(`<h3>Acesso de ${esc(curto(r.nome))}</h3><p class="pin num">${r.pin}</p><label for="msg">Mensagem para WhatsApp</label><textarea id="msg" rows="11" readonly>${esc(msg)}</textarea>
+  <div class="fim"><button id="cop">Copiar texto</button><a class="bt" id="zap" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(msg)}">Abrir WhatsApp</a></div><p class="sub" style="margin-top:12px">Envie agora: o PIN não aparece de novo. Se perder, gere outro.</p><div class="fim"><button data-x>Fechar</button></div>`);
+  $('#cop').onclick = () => {
+    const t = $('#msg'), ok = () => toast('Texto copiado. Cole no WhatsApp.');
+    const plano = () => { t.select(); t.setSelectionRange(0, 99999); try { document.execCommand('copy') ? ok() : erroCopia(); } catch (e) { erroCopia(); } };
+    const erroCopia = () => toast('Selecione e copie o texto.');
+    navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t.value).then(ok, plano) : plano();
+  };
 }
 function pergunta(titulo, texto, botao, f) {
   abrir(`<h3>${esc(titulo)}</h3><p style="margin-top:8px">${esc(texto)}</p><p class="err"></p><div class="fim"><button data-x>Voltar</button><button class="p" id="sim">${esc(botao)}</button></div>`);
@@ -423,7 +432,7 @@ $('#tela').onclick = e => {
   else if (t('#csv')) csv();
   else if (t('#conf')) pergunta('Confirmar a folha?', 'Depois de confirmar, só o administrador pode corrigir os horários deste período.', 'Confirmar', () => api('confirmarFolha', token, D.periodo.inicio));
   else if ((b = t('[data-fecha]'))) { const f = b.dataset.fecha === '1', k = aberta, i = D.periodo.inicio; pergunta(f ? 'Fechar a folha?' : 'Reabrir a folha?', f ? 'Ninguém altera os horários enquanto a folha estiver fechada. Você pode reabrir.' : 'Os horários voltam a aceitar correção.', f ? 'Fechar folha' : 'Reabrir folha', () => api('fecharFolha', token, k, i, f)); }
-  else if ((b = t('[data-pin]'))) { const k = b.dataset.pin; pergunta('Gerar PIN novo?', 'O PIN anterior deixa de funcionar.', 'Gerar PIN', () => api('userResetPin', token, k)); }
+  else if ((b = t('[data-pin]'))) { const k = b.dataset.pin; pergunta('Gerar PIN novo?', 'O app cria o PIN e já prepara a mensagem de WhatsApp com usuário, PIN e link. O PIN anterior deixa de funcionar.', 'Gerar PIN', () => api('userResetPin', token, k)); }
   else if ((b = t('[data-ativo]'))) { const k = b.dataset.ativo, v = !!b.dataset.v; pergunta(v ? 'Ativar motorista?' : 'Desativar motorista?', v ? 'Ele volta a entrar com o PIN que tinha.' : 'Ele não consegue mais entrar. Os registros continuam guardados.', v ? 'Ativar' : 'Desativar', () => api('userAtivo', token, k, v)); }
 };
 $('#tela').onchange = async e => {
