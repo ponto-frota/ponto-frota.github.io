@@ -114,6 +114,7 @@ dialog::backdrop{background:rgba(5,12,8,.6)}
 textarea{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface-2);color:inherit;font:13px/1.45 var(--font);resize:vertical}
 a.bt{flex:1 1 130px;min-height:44px;display:grid;place-items:center;border-radius:10px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:13px;text-decoration:none}
 #impressao{display:none}
+.quadro{position:relative;margin-top:12px;background:#fff;border:2px dashed #9DB1A2;border-radius:12px;overflow:hidden}.quadro canvas{display:block;width:100%;height:190px;touch-action:none;cursor:crosshair}.quadro span{position:absolute;inset:0;display:grid;place-items:center;color:#6b7a6f;pointer-events:none}.quadro:after{content:'';position:absolute;left:8%;right:8%;bottom:38px;border-bottom:1px solid #c9d3cb;pointer-events:none}
 input.hora{font-size:22px;font-weight:700;text-align:center;letter-spacing:.04em;height:54px}
 .meses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 @media(min-width:700px){.meses{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -333,7 +334,7 @@ function tMeses() {
   }).join('')}</section><p class="sub">${eAdmin() ? 'Toque no mês para ver a folha de cada motorista.' : 'Toque no mês para abrir a folha e preencher os dias.'} O fechamento é sempre do dia 16 ao dia 15.</p>`;
 }
 const selPer = () => `<div class="g"><label for="per" style="margin-top:0">Período</label><select id="per">${[['Atual', p => p.inicio === D.atual], ['Próximos', p => p.inicio > D.atual], ['Anteriores', p => p.inicio < D.atual]].map(([t, f]) => { const l = D.periodos.filter(f); if (t === 'Próximos') l.reverse(); return `<optgroup label="${t}">${l.map(p => `<option value="${p.inicio}"${p.inicio === D.periodo.inicio ? ' selected' : ''}>${mesDe(p)} (${brc(p.inicio)} a ${brc(p.fim)})</option>`).join('')}</optgroup>`; }).join('')}</select></div>`;
-const estado = f => f.inicio > D.hoje ? '<span class="tag cz">Ainda não começou</span>' : f.fechadoEm ? '<span class="tag">Fechada</span>' : f.confirmadoEm ? '<span class="tag">Confirmada pelo motorista</span>' : '<span class="tag cz">Aberta</span>';
+const estado = f => f.inicio > D.hoje ? '<span class="tag cz">Ainda não começou</span>' : f.fechadoEm && f.confirmadoEm ? '<span class="tag">Assinada pelos dois</span>' : f.fechadoEm ? '<span class="tag am">Falta o motorista assinar</span>' : f.confirmadoEm ? '<span class="tag">Assinada pelo motorista</span>' : '<span class="tag cz">Aberta</span>';
 function tFolhas() {
   if (!noMes && !aberta) return tMeses();
   const cab = t => `<div class="lin"><button id="volta">‹ ${t}</button><div class="g"><h3>${mesDe(D.periodo)}</h3><p class="sub num">${br(D.periodo.inicio)} a ${br(D.periodo.fim)}</p></div></div>`;
@@ -347,13 +348,14 @@ function tFolhas() {
 function umaFolha(f) {
   const acabou = D.hoje >= f.fim, a = eAdmin();
   return `<section class="kpis">${[['Dias', f.tot.dias], ['Horas trabalhadas', hm(f.tot.total)], ['Domingo e feriado', hm(f.tot.domFer)], ['Noturno 22h às 5h', hm(f.tot.noturno)]].map(x => stat(x[0], x[1])).join('')}</section>
-  <div class="lin">${estado(f)}${a ? (f.fechadoEm ? `<button data-fecha="0">Reabrir folha</button>` : acabou ? `<button class="p" data-fecha="1">Fechar folha</button>` : '') : ''}</div>
+  <div class="lin">${estado(f)}${a && f.fechadoEm ? '<button data-reabre>Reabrir folha</button>' : ''}</div>
   <section class="recs">${f.dias.map(d => {
     const pode = d.data <= D.hoje, al = pode ? d.alertas : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
     return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
   }).join('')}</section><p class="sub">Toque em um dia para preencher ou corrigir.</p>
-  <section class="card"><h2>Relatório para imprimir</h2><p class="sub">Dia, data, nome, entrada, intervalo, saída e observação, com as linhas de assinatura do funcionário e do gerente.</p>
-  <div class="fim">${!a && acabou && !f.confirmadoEm && !f.fechadoEm ? '<button id="conf">Conferi e confirmo</button>' : ''}<button class="p" data-ver="${esc(f.driverKey)}">Gerar relatório</button></div></section>`;
+  <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a]].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
+  <section class="card"><h2>Relatório para imprimir</h2><p class="sub">Dia, data, nome, entrada, intervalo, saída e observação, com as assinaturas do funcionário e do gerente. Quem não assinou pelo app fica com a linha em branco para assinar no papel.</p>
+  <div class="fim"><button class="p" data-ver="${esc(f.driverKey)}">Gerar relatório</button></div></section>`;
 }
 const dono = () => eAdmin() ? aberta : D.user.key;
 function achaDia(data) {
@@ -397,6 +399,54 @@ function editar(data) {
   api('historicoDia', token, k, data).then(h => {
     if (h.length && $('#e_hist')) $('#e_hist').innerHTML = '<h2 style="margin-top:20px">Alterações neste dia</h2>' + h.map(a => `<p class="sub" style="margin-top:6px">${esc(a.quando)}, ${esc(a.quem)}: ${esc(a.campo)} de ${esc(a.antes || 'vazio')} para ${esc(a.depois || 'vazio')}${a.motivo ? '. Motivo: ' + esc(a.motivo) : ''}</p>`).join('');
   }).catch(() => {});
+}
+// assinatura com o dedo; sai recortada, em PNG pequeno
+function assinar() {
+  const a = eAdmin(), f = D.folhas.find(x => x.driverKey === dono()), ini = D.periodo.inicio, velha = a && guarda.ler('rubrica');
+  const falta = f.dias.filter(d => d.alertas.includes('Horário faltando')).length;
+  abrir(`<h3>${a ? 'Assinatura do gerente' : 'Sua assinatura'}</h3><p class="sub" style="margin-top:4px">${esc(f.nome)}, ${mesDe(D.periodo)}: ${f.tot.dias} dias, ${hm(f.tot.total)} horas.</p>
+  ${falta ? `<p class="aviso" style="margin-top:10px">${falta} dia${falta > 1 ? 's' : ''} com horário faltando. Confira antes de assinar.</p>` : ''}${a && !f.confirmadoEm ? '<p class="aviso" style="margin-top:10px">O motorista ainda não assinou. Ele pode assinar depois.</p>' : ''}
+  <div class="quadro"><canvas id="pad" aria-label="Espaço para assinar com o dedo"></canvas><span id="dica">Assine aqui com o dedo</span></div>
+  <div class="lin" style="margin-top:8px"><button id="limpa">Limpar</button>${velha && velha.k === D.user.key ? '<button class="g" id="usa">Usar minha última assinatura</button>' : ''}</div>
+  <p class="sub" style="margin-top:10px">${a ? 'Ao assinar, a folha fica fechada. Você pode reabrir se precisar corrigir.' : 'Depois de assinar, só o administrador corrige os horários deste período.'}</p>
+  <p class="err" role="alert"></p><div class="fim"><button data-x>Cancelar</button><button class="p" id="sim">Assinar folha</button></div>`);
+  const cv = $('#pad'), z = Math.min(3, Math.max(2, devicePixelRatio || 1)), cx = cv.getContext('2d');
+  cv.width = cv.clientWidth * z; cv.height = cv.clientHeight * z;
+  cx.lineWidth = 2.6 * z; cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = cx.fillStyle = '#0B1F4B';
+  let u = null, risco = 0, pronta = '', lim = null;
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * z, (e.clientY - r.top) * z]; };
+  const marca = p => { lim = lim ? [Math.min(lim[0], p[0]), Math.min(lim[1], p[1]), Math.max(lim[2], p[0]), Math.max(lim[3], p[1])] : [p[0], p[1], p[0], p[1]]; };
+  const limpar = () => { cx.clearRect(0, 0, cv.width, cv.height); u = lim = null; risco = 0; pronta = ''; $('#dica').hidden = false; erro(''); };
+  cv.onpointerdown = e => { e.preventDefault(); erro(''); if (pronta) limpar(); cv.setPointerCapture(e.pointerId); u = pt(e); marca(u); cx.beginPath(); cx.arc(u[0], u[1], 1.3 * z, 0, 7); cx.fill(); $('#dica').hidden = true; };
+  cv.onpointermove = e => {
+    if (!u) return;
+    (e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e]).forEach(v => { const p = pt(v); cx.beginPath(); cx.moveTo(u[0], u[1]); cx.lineTo(p[0], p[1]); cx.stroke(); risco += Math.hypot(p[0] - u[0], p[1] - u[1]) / z; u = p; marca(p); });
+  };
+  cv.onpointerup = cv.onpointercancel = () => { u = null; };
+  $('#limpa').onclick = limpar;
+  if ($('#usa')) $('#usa').onclick = () => {
+    limpar(); const im = new Image();
+    im.onload = () => { const k = Math.min(cv.width * .9 / im.width, cv.height * .8 / im.height); cx.drawImage(im, (cv.width - im.width * k) / 2, (cv.height - im.height * k) / 2, im.width * k, im.height * k); pronta = velha.img; $('#dica').hidden = true; };
+    im.src = velha.img;
+  };
+  const imagem = () => {
+    if (pronta) return pronta;
+    const m = 6 * z, x = Math.max(0, lim[0] - m), y = Math.max(0, lim[1] - m), w = Math.min(cv.width, lim[2] + m) - x, h = Math.min(cv.height, lim[3] + m) - y;
+    for (let t = 480; ; t *= .7) {
+      const k = Math.min(1, t / w, 200 / h), o = document.createElement('canvas'); o.width = Math.max(1, Math.round(w * k)); o.height = Math.max(1, Math.round(h * k));
+      const q = o.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(cv, x, y, w, h, 0, 0, o.width, o.height);
+      const s = o.toDataURL('image/png'); if (s.length <= 44000 || t < 120) return s;
+    }
+  };
+  $('#sim').onclick = async e => {
+    if (!pronta && risco < 60) { erro('Assine no quadro antes de salvar.'); return; }
+    const s = imagem();
+    try {
+      const r = await ocupado(e.target, () => a ? api('fecharFolha', token, f.driverKey, ini, true, s) : api('confirmarFolha', token, ini, s));
+      if (a) guarda.por('rubrica', { k: D.user.key, img: s });
+      fechar(); receber(r); toast('Folha assinada.');
+    } catch (x) { erro(x.message); }
+  };
 }
 async function verFolha(k) {
   const ini = D.periodo.inicio;
@@ -490,8 +540,8 @@ $('#tela').onclick = e => {
   }
   else if (t('#novoDia')) { novoDia = true; desenhar(); }
   else if (t('#csv')) csv();
-  else if (t('#conf')) pergunta('Confirmar a folha?', 'Depois de confirmar, só o administrador pode corrigir os horários deste período.', 'Confirmar', () => api('confirmarFolha', token, D.periodo.inicio));
-  else if ((b = t('[data-fecha]'))) { const f = b.dataset.fecha === '1', k = aberta, i = D.periodo.inicio; pergunta(f ? 'Fechar a folha?' : 'Reabrir a folha?', f ? 'Ninguém altera os horários enquanto a folha estiver fechada. Você pode reabrir.' : 'Os horários voltam a aceitar correção.', f ? 'Fechar folha' : 'Reabrir folha', () => api('fecharFolha', token, k, i, f)); }
+  else if (t('#assina')) assinar();
+  else if (t('[data-reabre]')) { const k = aberta, i = D.periodo.inicio; pergunta('Reabrir a folha?', 'A assinatura do gerente é apagada e os horários voltam a aceitar correção. Se algum horário mudar, o motorista também assina de novo.', 'Reabrir folha', () => api('fecharFolha', token, k, i, false)); }
   else if ((b = t('[data-pin]'))) { const k = b.dataset.pin; pergunta('Gerar PIN novo?', 'O app cria o PIN e já prepara a mensagem de WhatsApp com usuário, PIN e link. O PIN anterior deixa de funcionar.', 'Gerar PIN', () => api('userResetPin', token, k)); }
   else if ((b = t('[data-ativo]'))) { const k = b.dataset.ativo, v = !!b.dataset.v; pergunta(v ? 'Ativar motorista?' : 'Desativar motorista?', v ? 'Ele volta a entrar com o PIN que tinha.' : 'Ele não consegue mais entrar. Os registros continuam guardados.', v ? 'Ativar' : 'Desativar', () => api('userAtivo', token, k, v)); }
 };
