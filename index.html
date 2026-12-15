@@ -113,6 +113,14 @@ dialog::backdrop{background:rgba(5,12,8,.6)}
 @media(max-width:599px){#quem{display:none}.stat b{font-size:22px}.facts.c5 div{padding:5px 4px}.facts.c5 span{font-size:9.5px;letter-spacing:-.02em}.facts.c5 b{font-size:13.5px}}
 textarea{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface-2);color:inherit;font:13px/1.45 var(--font);resize:vertical}
 a.bt{flex:1 1 130px;min-height:44px;display:grid;place-items:center;border-radius:10px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:13px;text-decoration:none}
+#impressao{display:none}
+.meses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(min-width:700px){.meses{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.meses button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:92px;padding:10px 4px;background:var(--surface);border-radius:14px;font-weight:500}
+.meses b{font:700 21px/1.1 var(--plate);letter-spacing:.02em}.meses span{font-size:12px;color:var(--muted)}.meses .tag{font-size:11px;color:var(--brand);padding:1px 6px}
+.meses .at{border-color:var(--brand);border-width:2px}.meses .fut b{color:var(--muted)}
+.chips [aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+@media print{@page{size:A4 portrait;margin:12mm}html,body{background:#fff!important;min-height:0}body>*{display:none!important}body>#impressao{display:block!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -134,6 +142,7 @@ a.bt{flex:1 1 130px;min-height:44px;display:grid;place-items:center;border-radiu
 <div id="app" hidden><nav id="menu" aria-label="Menu"></nav><main id="tela"></main></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden></div>
+<div id="impressao"></div>
 
 <script>window.PONTO_API="https://script.google.com/macros/s/AKfycbzkhsDHMzCXuxxIdcLeDmxRLx1VCGs0SZV8tvfSIvP3FFtWhTWGMFLQUGNEfMv5fCg8Dg/exec";if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
 <script>
@@ -216,7 +225,7 @@ async function entrar(q, pin) {
   token = r.token; guarda.por('token', token);
   const b = await api('bootstrap', token);
   if (b.user.papel === 'motorista') guarda.por('ultimo', b.user.key);
-  aba = ''; aberta = ''; receber(b); enviarFila();
+  aba = ''; aberta = ''; noMes = false; ano = 0; receber(b); enviarFila();
 }
 function sair() { token = null; D = null; guarda.por('token', null); guarda.por('tela', null); clearInterval(relogio); if ($('#dlg').open) $('#dlg').close(); telaEntrar(); }
 
@@ -229,14 +238,14 @@ const eAdmin = () => D.user.papel === 'admin';
 function desenhar() {
   $('#carrega').hidden = $('#entrar').hidden = true; $('#app').hidden = $('#quem').hidden = $('#sair').hidden = false;
   $('#quem').textContent = eAdmin() ? 'Acesso geral' : curto(D.user.nome);
-  const abas = eAdmin() ? [['painel', 'Painel'], ['folhas', 'Folhas'], ['cad', 'Cadastros']] : [['hoje', 'Hoje'], ['folhas', 'Minha folha'], ['conta', 'Conta']];
+  const abas = eAdmin() ? [['painel', 'Painel'], ['folhas', 'Folhas'], ['cad', 'Cadastros']] : [['folhas', 'Minha folha'], ['hoje', 'Bater ponto'], ['conta', 'Conta']];
   if (!aba) aba = abas[0][0];
   $('#menu').innerHTML = abas.map(a => `<button data-aba="${a[0]}"${a[0] === aba ? ' aria-current="page"' : ''}>${IC[a[0]]}${a[1]}${a[0] === 'hoje' && fila.length ? `<i>${fila.length}</i>` : ''}</button>`).join('');
   clearInterval(relogio);
   $('#tela').innerHTML = { hoje: tHoje, painel: tPainel, folhas: tFolhas, cad: tCad, conta: tConta }[aba]();
   if (aba === 'hoje') { tic(); relogio = setInterval(tic, 1000); }
 }
-$('#menu').onclick = e => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; aberta = ''; desenhar(); scrollTo(0, 0); } };
+$('#menu').onclick = e => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; aberta = ''; noMes = false; ano = 0; desenhar(); scrollTo(0, 0); } };
 
 const agoraTxt = (o, ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', ...o }).format(ms ?? Date.now() + dif);
 const diaIso = ms => agoraTxt({ year: 'numeric', month: '2-digit', day: '2-digit' }, ms).split('/').reverse().join('-');
@@ -253,7 +262,7 @@ function comFila(d) {
   return x;
 }
 // antes das 5h, uma jornada de ontem ainda aberta continua valendo (viagem que passou da meia-noite)
-let novoDia = false;
+let novoDia = false, noMes = false, ano = 0;
 function diaAtivo() {
   const r = D.recentes[0], h = comFila(r.hoje), o = comFila(r.ontem);
   const virou = !novoDia && !h.entrada && o.entrada && !o.saida && !(o.saidaInt && !o.retornoInt) && +agoraTxt({ hour: '2-digit', hourCycle: 'h23' }) < 5;
@@ -309,25 +318,41 @@ async function enviarFila() {
 addEventListener('online', enviarFila); setInterval(() => { if (fila.length) enviarFila(); }, 60000);
 
 /* folhas */
-const selPer = () => `<div class="g"><label for="per" style="margin-top:0">Período</label><select id="per">${[['Atual', p => p.inicio === D.atual], ['Próximos', p => p.inicio > D.atual], ['Anteriores', p => p.inicio < D.atual]].map(([t, f]) => { const l = D.periodos.filter(f); if (t === 'Próximos') l.reverse(); return `<optgroup label="${t}">${l.map(p => `<option value="${p.inicio}"${p.inicio === D.periodo.inicio ? ' selected' : ''}>${br(p.inicio)} a ${br(p.fim)}</option>`).join('')}</optgroup>`; }).join('')}</select></div>`;
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+// o mês é o do fechamento: agosto vai de 16/07 a 15/08
+const mesDe = p => `${MESES[+p.fim.slice(5, 7) - 1]} de ${p.fim.slice(0, 4)}`;
+function tMeses() {
+  const anos = [...new Set(D.periodos.map(p => +p.fim.slice(0, 4)))].sort(), atual = D.periodos.find(p => p.inicio === D.atual);
+  if (!ano) ano = +atual.fim.slice(0, 4);
+  const iso = (m, d) => new Date(Date.UTC(ano, m, d)).toISOString().slice(0, 10);
+  return `<div class="lin"><h3 class="g">${eAdmin() ? 'Folhas por mês' : 'Minha folha de ponto'}</h3><div class="chips" style="margin:0">${anos.map(a => `<button data-ano="${a}" aria-pressed="${a === ano}">${a}</button>`).join('')}</div></div>
+  <section class="meses">${MESES.map((n, m) => {
+    const ini = iso(m - 1, 16), fim = iso(m, 15), q = eAdmin() ? 0 : ((D.meses || {})[D.user.key] || {})[ini] || 0;
+    return `<button data-mes="${ini}" class="${ini === D.atual ? 'at' : ini > D.hoje ? 'fut' : ''}"><b>${n}</b><span class="num">${brc(ini)} a ${brc(fim)}</span>${ini === D.atual ? '<span class="tag">Mês atual</span>' : q ? `<span class="tag">${q} dia${q > 1 ? 's' : ''} preenchido${q > 1 ? 's' : ''}</span>` : ''}</button>`;
+  }).join('')}</section><p class="sub">${eAdmin() ? 'Toque no mês para ver a folha de cada motorista.' : 'Toque no mês para abrir a folha e preencher os dias.'} O fechamento é sempre do dia 16 ao dia 15.</p>`;
+}
+const selPer = () => `<div class="g"><label for="per" style="margin-top:0">Período</label><select id="per">${[['Atual', p => p.inicio === D.atual], ['Próximos', p => p.inicio > D.atual], ['Anteriores', p => p.inicio < D.atual]].map(([t, f]) => { const l = D.periodos.filter(f); if (t === 'Próximos') l.reverse(); return `<optgroup label="${t}">${l.map(p => `<option value="${p.inicio}"${p.inicio === D.periodo.inicio ? ' selected' : ''}>${mesDe(p)} (${brc(p.inicio)} a ${brc(p.fim)})</option>`).join('')}</optgroup>`; }).join('')}</select></div>`;
 const estado = f => f.inicio > D.hoje ? '<span class="tag cz">Ainda não começou</span>' : f.fechadoEm ? '<span class="tag">Fechada</span>' : f.confirmadoEm ? '<span class="tag">Confirmada pelo motorista</span>' : '<span class="tag cz">Aberta</span>';
 function tFolhas() {
-  if (!eAdmin()) return selPer().replace('class="g"', 'class="card"') + umaFolha(D.folhas[0]);
+  if (!noMes && !aberta) return tMeses();
+  const cab = t => `<div class="lin"><button id="volta">‹ ${t}</button><div class="g"><h3>${mesDe(D.periodo)}</h3><p class="sub num">${br(D.periodo.inicio)} a ${br(D.periodo.fim)}</p></div></div>`;
+  if (!eAdmin()) return cab('Meses') + umaFolha(D.folhas[0]);
   const f = aberta && D.folhas.find(x => x.driverKey === aberta);
-  if (f) return `<div><button class="txt" id="volta" style="padding-left:0">Todas as folhas</button></div><h3>${esc(f.nome)}</h3>` + umaFolha(f);
-  return `<div class="lin" style="align-items:flex-end">${selPer()}<button id="csv">Planilha do período</button></div>
+  if (f) return cab('Motoristas') + `<h3>${esc(f.nome)}</h3>` + umaFolha(f);
+  return cab('Meses') + `<div class="lin"><button class="g" id="csv">Planilha do mês</button></div>
   <div class="recs">${D.folhas.map(x => `<button class="rec" data-folha="${esc(x.driverKey)}"><span class="cab"><b>${esc(x.nome)}</b>${estado(x)}</span>
   <span class="sub num">${x.tot.dias} dias, ${hm(x.tot.total)} trabalhadas${x.tot.domFer ? ', ' + hm(x.tot.domFer) + ' em domingo/feriado' : ''}${x.tot.alertas ? ` <span class="tag am">${x.tot.alertas} para conferir</span>` : ''}</span></button>`).join('') || '<p class="card">Nenhum motorista cadastrado.</p>'}</div>`;
 }
 function umaFolha(f) {
   const acabou = D.hoje >= f.fim, a = eAdmin();
   return `<section class="kpis">${[['Dias', f.tot.dias], ['Horas trabalhadas', hm(f.tot.total)], ['Domingo e feriado', hm(f.tot.domFer)], ['Noturno 22h às 5h', hm(f.tot.noturno)]].map(x => stat(x[0], x[1])).join('')}</section>
-  <div class="lin">${estado(f)}<button data-ver="${esc(f.driverKey)}">Ver folha impressa</button>
-  ${a ? (f.fechadoEm ? `<button data-fecha="0">Reabrir folha</button>` : acabou ? `<button class="p" data-fecha="1">Fechar folha</button>` : '') : (acabou && !f.confirmadoEm && !f.fechadoEm ? '<button class="p" id="conf">Conferi e confirmo</button>' : '')}</div>
+  <div class="lin">${estado(f)}${a ? (f.fechadoEm ? `<button data-fecha="0">Reabrir folha</button>` : acabou ? `<button class="p" data-fecha="1">Fechar folha</button>` : '') : ''}</div>
   <section class="recs">${f.dias.map(d => {
     const pode = d.data <= D.hoje, al = pode ? d.alertas : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
     return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
-  }).join('')}</section><p class="sub">Toque em um dia para preencher ou corrigir.</p>`;
+  }).join('')}</section><p class="sub">Toque em um dia para preencher ou corrigir.</p>
+  <section class="card"><h2>Relatório para imprimir</h2><p class="sub">Dia, data, nome, entrada, intervalo, saída e observação, com as linhas de assinatura do funcionário e do gerente.</p>
+  <div class="fim">${!a && acabou && !f.confirmadoEm && !f.fechadoEm ? '<button id="conf">Conferi e confirmo</button>' : ''}<button class="p" data-ver="${esc(f.driverKey)}">Gerar relatório</button></div></section>`;
 }
 const dono = () => eAdmin() ? aberta : D.user.key;
 function achaDia(data) {
@@ -353,10 +378,17 @@ function editar(data) {
 }
 async function verFolha(k) {
   const ini = D.periodo.inicio;
-  abrir('<p>Montando a folha…</p>', true);
+  abrir('<p>Montando o relatório…</p>', true);
   try {
     const r = await api('verFolha', token, k, ini);
-    $('#dlg').innerHTML = `<div class="lin"><h3 class="g">Folha de ponto</h3><button data-x>Fechar</button><button class="p" id="pdf">Baixar PDF</button></div><p class="err"></p><div class="papel">${r.html}</div>`;
+    $('#dlg').innerHTML = `<div class="lin"><h3 class="g">Relatório de ${mesDe(D.periodo)}</h3><button data-x>Fechar</button><button id="pdf">Baixar PDF</button><button class="p" id="impr">Imprimir</button></div><p class="err"></p><div class="papel">${r.html}</div>`;
+    $('#impr').onclick = () => {
+      if (window.TESTE) { erro('A impressão funciona no app publicado. Nesta página de teste, veja o modelo abaixo.'); return; }
+      const t = document.title, f = D.folhas.find(x => x.driverKey === k);
+      $('#impressao').innerHTML = r.html; document.title = `Ponto ${f ? f.nome : ''} ${mesDe(D.periodo)}`;
+      addEventListener('afterprint', () => { document.title = t; }, { once: true });
+      window.print();
+    };
     $('#pdf').onclick = async e => {
       if (window.TESTE) { erro('O PDF é gerado pelo Google no app instalado. Nesta página de teste, veja o modelo abaixo.'); return; }
       try {
@@ -427,7 +459,13 @@ $('#tela').onclick = e => {
   else if ((b = t('button[data-d]'))) editar(b.dataset.d);
   else if ((b = t('[data-folha]'))) { aberta = b.dataset.folha; aba = 'folhas'; desenhar(); scrollTo(0, 0); if (b.dataset.dia) editar(b.dataset.dia); }
   else if ((b = t('[data-ver]'))) verFolha(b.dataset.ver);
-  else if (t('#volta')) { aberta = ''; desenhar(); }
+  else if (t('#volta')) { if (aberta) { aberta = ''; noMes = true; } else noMes = false; desenhar(); scrollTo(0, 0); }
+  else if ((b = t('[data-ano]'))) { ano = +b.dataset.ano; desenhar(); }
+  else if ((b = t('[data-mes]'))) {
+    const ini = b.dataset.mes, abre = () => { noMes = true; desenhar(); scrollTo(0, 0); };
+    if (ini === D.periodo.inicio) abre();
+    else ocupado(b, () => api('bootstrap', token, ini)).then(r => { noMes = true; receber(r); scrollTo(0, 0); }).catch(x => toast(x.message));
+  }
   else if (t('#novoDia')) { novoDia = true; desenhar(); }
   else if (t('#csv')) csv();
   else if (t('#conf')) pergunta('Confirmar a folha?', 'Depois de confirmar, só o administrador pode corrigir os horários deste período.', 'Confirmar', () => api('confirmarFolha', token, D.periodo.inicio));
