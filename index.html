@@ -83,7 +83,7 @@ main{margin-left:190px;max-width:1100px;padding:18px 28px 28px}}
 .facts b{display:block;font-size:15px;font-weight:800}
 .facts.g b{font:700 27px/1.15 var(--plate)}.facts.g div{padding:9px}
 .facts .t{background:var(--brand-soft)}.facts .t b{color:var(--brand)}
-.aviso{background:var(--warn-soft);color:var(--warn);border:2px solid var(--warn);border-radius:14px;padding:12px 14px;font-weight:700}
+.aviso.ruim{background:var(--danger-soft);color:var(--danger);border-color:var(--danger)}.aviso{background:var(--warn-soft);color:var(--warn);border:2px solid var(--warn);border-radius:14px;padding:12px 14px;font-weight:700}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 9px}
 .stat span{display:block;font-size:10.5px;font-weight:700;color:var(--muted);line-height:1.2;min-height:2.4em}
@@ -180,23 +180,190 @@ async function web(fn, args) {
   catch (e) { throw { rede: true, message: 'Sem conexão. Tente de novo.' }; } finally { clearTimeout(t); }
 }
 async function api(fn, ...args) {
-  if (navigator.onLine === false) throw { rede: true, message: 'Sem internet agora.' };
-  const r = await bruto(fn, args);
+  if (navigator.onLine === false) { rede(false); throw { rede: true, message: 'Sem internet agora.' }; }
+  let r;
+  try { r = await bruto(fn, args); rede(true); } catch (e) { rede(false); throw e; }
   if (r && r.error === 'sessao') { sair(); throw { message: 'Sua sessão terminou. Entre de novo.' }; }
   if (r && r.error) throw { message: r.error };
   return r;
 }
-function receber(r) { D = r; dif = r.agora - Date.now(); if (!eAdmin() && r.periodo.inicio === r.atual) guarda.por('tela', r); desenhar(); }
-// última tela do motorista guardada no aparelho: abre na hora e funciona sem internet
-function doAparelho() {
-  const r = guarda.ler('tela'); if (!r || !token || token.split('.')[0] !== r.user.key) return false;
-  const h = diaIso(Date.now()), x = r.recentes[0];
-  if (h !== r.hoje) {
-    const vazio = d => ({ data: d, dia: new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' }).format(new Date(d)).toUpperCase(), entrada: '', saidaInt: '', retornoInt: '', saida: '', obs: '', origem: {}, alertas: [] });
-    const o = new Date(Date.parse(h) - 864e5).toISOString().slice(0, 10);
-    x.ontem = r.hoje === o ? x.hoje : vazio(o); x.hoje = vazio(h); r.hoje = h;
+let semRede = navigator.onLine === false;
+function rede(ok) { if (semRede === !ok) return; semRede = !ok; setTimeout(redesenha, 0); }
+// não redesenha enquanto a pessoa digita
+function redesenha() { const f = document.activeElement; if (D && token && !(f && $('#tela').contains(f) && f.tagName === 'INPUT')) desenhar(); }
+const limite = (p, ms) => Promise.race([p, new Promise((_, x) => setTimeout(() => x({ rede: true, message: 'Internet fraca.' }), ms))]);
+
+/* ---------- contas iguais às do servidor, para funcionar sem internet ---------- */
+const K = (() => {
+  const hoje_ = () => diaIso(), regras_ = () => ({ diaInicio: 16 }), falha_ = m => { throw { message: m }; };
+/*COMUM*/
+var FERIADOS_FIXOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+var CAMPOS = ['entrada', 'saidaInt', 'retornoInt', 'saida'];
+var DIAS = ['DOMINGO', 'SEGUNDA-FEIRA', 'TERÇA-FEIRA', 'QUARTA-FEIRA', 'QUINTA-FEIRA', 'SEXTA-FEIRA', 'SÁBADO'];
+function periodo_(data, rg) {
+  var ini = (rg || regras_()).diaInicio, a = Number(data.slice(0, 4)), m = Number(data.slice(5, 7)) - 1;
+  if (Number(data.slice(8)) < ini) m--;
+  var iso = function (ms) { return new Date(ms).toISOString().slice(0, 10); };
+  return { inicio: iso(Date.UTC(a, m, ini)), fim: iso(Date.UTC(a, m + 1, ini - 1)) };
+}
+function folha_(d, p, mapa, fol, rg) {
+  var f = fol[d.key + '|' + p.inicio] || {};
+  var out = {
+    driverKey: d.key, nome: d.nome, ativo: d.ativo !== 'nao', inicio: p.inicio, fim: p.fim, dias: [],
+    confirmadoEm: f.confirmadoEm || '', fechadoEm: f.fechadoEm || '', fechadoPor: f.fechadoPor || '',
+    tot: { dias: 0, total: 0, domFer: 0, noturno: 0, alertas: 0 }
+  };
+  for (var x = p.inicio; x <= p.fim; x = somaDias_(x, 1)) {
+    var c = dia_(d, x, mapa, rg);
+    out.dias.push(c);
+    if (c.total) out.tot.dias++;
+    ['total', 'domFer', 'noturno'].forEach(function (k) { out.tot[k] += c[k]; });
+    out.tot.alertas += c.alertas.length;
   }
-  D = r; dif = 0; desenhar(); return true;
+  return out;
+}
+function dia_(d, data, mapa, rg) {
+  var r = mapa[d.key + '|' + data] || { entrada: '', saidaInt: '', retornoInt: '', saida: '', obs: '', origem: {} };
+  var sem = semana_(data);
+  var feriado = FERIADOS_FIXOS.indexOf(data.slice(5)) >= 0 || rg.feriados.indexOf(data) >= 0;
+  var c = {
+    data: data, dia: DIAS[sem], entrada: r.entrada, saidaInt: r.saidaInt, retornoInt: r.retornoInt, saida: r.saida,
+    obs: r.obs, origem: r.origem, feriado: feriado, total: 0, domFer: 0, noturno: 0, alertas: []
+  };
+  var m = minutos_(r), n = CAMPOS.filter(function (k) { return r[k]; }).length;
+  var padrao = CAMPOS.map(function (k) { return r[k] ? '1' : '0'; }).join('');
+  var trechos = [];
+  if (padrao === '1111') trechos = [[m.entrada, m.saidaInt], [m.retornoInt, m.saida]];
+  else if (padrao === '1100' || padrao === '1110') trechos = [[m.entrada, m.saidaInt]];
+  else if (padrao === '1001') trechos = [[m.entrada, m.saida]];
+  c.situacao = !n ? 'vazio' : padrao === '1000' || padrao === '1110' ? 'aberto' : trechos.length ? 'ok' : 'incompleto';
+  trechos.forEach(function (t) { c.total += t[1] - t[0]; c.noturno += noturno_(t[0], t[1]); });
+
+  if (sem === 0 || feriado) c.domFer = c.total;
+
+  var passado = data < hoje_();
+  if (c.situacao === 'incompleto' || (c.situacao === 'aberto' && passado)) c.alertas.push('Horário faltando');
+  return c;
+}
+function minutos_(r) {
+  var ant = -1, out = {};
+  CAMPOS.forEach(function (k) {
+    if (!r[k]) return;
+    var v = Number(r[k].slice(0, 2)) * 60 + Number(r[k].slice(3));
+    while (v < ant) v += 1440;
+    out[k] = ant = v;
+  });
+  return out;
+}
+function validarHoras_(r) {
+  var m = minutos_(r), v = CAMPOS.filter(function (k) { return r[k]; }).map(function (k) { return m[k]; });
+  if (v.length > 1 && v[v.length - 1] - v[0] > 1200) falha_('Os horários estão fora de ordem. Confira entrada, intervalo e saída.');
+}
+function noturno_(a, b) {
+  var t = 0;
+  [[0, 300], [1320, 1740], [2760, 3180]].forEach(function (j) { t += Math.max(0, Math.min(b, j[1]) - Math.max(a, j[0])); });
+  return t;
+}
+function resumo_(f) {
+  return f.dias.map(function (d) { return CAMPOS.map(function (k) { return d[k]; }).join(',') + ',' + d.obs; }).join(';');
+}
+function folhaHtml_(f) {
+  var td = 'padding:0 4px;height:23px;border-bottom:1px solid #ccc;text-align:center;font-size:11px;white-space:nowrap;';
+  var th = 'background:#333;color:#fff;font-size:11px;padding:6px 4px;border:1px solid #fff;text-align:center;';
+  var nome = semAcento_(f.nome).toUpperCase();
+  var linhas = f.dias.map(function (d) {
+    var h = CAMPOS.map(function (k) {
+      return '<td style="' + td + 'font-size:13px">' + esc_(d[k]) + '</td>';
+    }).join('');
+    return '<tr><td style="' + td + '">' + d.dia + '</td><td style="' + td + '">' + br_(d.data) + '</td><td style="' + td + '">' + esc_(nome) + '</td>' + h +
+      '<td style="' + td + 'white-space:normal;text-align:left;font-size:10px">' + esc_(d.obs) + '</td></tr>';
+  }).join('');
+  var img = f.assinaturas || {};
+  var ass = function (t, papel, quem, quando) {
+    return '<tr><td style="width:150px;font-size:12px;text-align:right;vertical-align:bottom;padding:0 6px 0 0">' + t + '</td><td style="width:330px;height:54px;border-bottom:1px solid #000;text-align:center;vertical-align:bottom">' +
+      (img[papel] ? '<img src="' + esc_(img[papel]) + '" style="height:50px;max-width:320px" alt="Assinatura">' : '') + '</td></tr>' +
+      '<tr><td></td><td style="font-size:10px;text-align:center;padding-top:2px">' + esc_(quem) + (quando ? ', assinado no app em ' + esc_(quando) : '') + '</td></tr>';
+  };
+  return '<div style="font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff">' +
+    '<table style="width:100%;border-collapse:collapse"><thead><tr>' +
+    ['DIA', 'Data', 'Nome (Colaborador)', 'Entrada', 'Saída Intervalo', 'Retorno Intervalo', 'Saída', 'OBS'].map(function (t) { return '<th style="' + th + (t === 'OBS' ? 'width:110px' : '') + '">' + t + '</th>'; }).join('') +
+    '</tr></thead><tbody>' + linhas + '</tbody></table>' +
+    '<p style="font-size:11px;margin:10px 0 0">Dias trabalhados: <b>' + f.tot.dias + '</b> &nbsp; Horas trabalhadas: <b>' + hm_(f.tot.total) + '</b> &nbsp; Domingos e feriados: <b>' + hm_(f.tot.domFer) + '</b> &nbsp; Noturno (22h às 5h): <b>' + hm_(f.tot.noturno) + '</b></p>' +
+    '<table style="margin:8px auto 0;border-collapse:collapse">' +
+    ass('Assinatura funcionário:', 'motorista', f.nome, f.confirmadoEm) +
+    ass('Assinatura gerente:', 'gerente', f.fechadoPor || 'Gerente / Gestor', f.fechadoEm) + '</table></div>';
+}
+function somaDias_(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function semana_(d) { return new Date(d + 'T00:00:00Z').getUTCDay(); }
+function br_(d) { return d.split('-').reverse().join('/'); }
+function hm_(m) { return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }
+function semAcento_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function limpar_(s, max) { return String(s || '').replace(/\s+/g, ' ').trim().replace(/^[=+\-@']+/, '').trim().slice(0, max); }
+function esc_(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/*FIM*/
+  return { periodo_, folha_, dia_, validarHoras_, resumo_, folhaHtml_, somaDias_, limpar_ };
+})();
+
+/* ---------- dados no aparelho ---------- */
+// B = última resposta do servidor para o motorista. D = B + o que ainda não foi enviado.
+let B = null, perIni = '';
+const ops = () => fila.filter(q => B && q.key === B.user.key);
+const horaDe = ms => agoraTxt({ hour: '2-digit', minute: '2-digit' }, ms);
+const dataHora = ms => diaIso(ms).split('-').reverse().join('/') + ' ' + horaDe(ms);
+function remonta() {
+  const key = B.user.key, rg = { diaInicio: 16, feriados: B.feriados }, mapa = {}, fol = {}, pc = {}, pAss = {}, d = { key, nome: B.user.nome };
+  B.registros.forEach(r => mapa[key + '|' + r.data] = { ...r, origem: { ...r.origem } });
+  Object.keys(B.fechos).forEach(i => fol[key + '|' + i] = { ...B.fechos[i] });
+  const reg = x => mapa[key + '|' + x] = mapa[key + '|' + x] || { data: x, entrada: '', saidaInt: '', retornoInt: '', saida: '', obs: '', origem: {} };
+  const marca = (x, c) => (pc[x] = pc[x] || {})[c] = 1;
+  ops().forEach(q => {
+    if (q.tipo === 'assina') { (fol[key + '|' + q.inicio] = fol[key + '|' + q.inicio] || {}).confirmadoEm = dataHora(q.quando); pAss[q.inicio] = q.img; }
+    else if (q.tipo === 'dia') [...C, 'obs'].forEach(c => { if (q.v[c] !== q.base[c]) { reg(q.data)[c] = q.v[c]; marca(q.data, c); } });
+    else if (!reg(q.data)[q.campo]) { reg(q.data)[q.campo] = horaDe(q.quando); marca(q.data, q.campo); }
+  });
+  const hoje = diaIso(), at = K.periodo_(hoje, rg), p = K.periodo_(perIni || hoje, rg), meses = {}, assinadas = {};
+  Object.values(mapa).forEach(r => { if (r.entrada || r.obs) { const i = K.periodo_(r.data, rg).inicio; meses[i] = (meses[i] || 0) + 1; } });
+  Object.keys(fol).forEach(i => { const x = (fol[i].confirmadoEm ? 'm' : '') + (fol[i].fechadoEm ? 'g' : ''); if (x) assinadas[i.split('|')[1]] = x; });
+  const dia = x => K.dia_(d, x, mapa, rg);
+  D = {
+    user: B.user, hoje, atual: at.inicio, periodo: p, periodos: [at], folhas: [K.folha_(d, p, mapa, fol, rg)], folhaAtual: K.folha_(d, at, mapa, fol, rg),
+    meses: { [key]: meses }, assinadas: { [key]: assinadas }, recentes: [{ key, nome: d.nome, hoje: dia(hoje), ontem: dia(K.somaDias_(hoje, -1)) }],
+    pc, pAss, dia, fecho: x => fol[key + '|' + K.periodo_(x, rg).inicio] || {}
+  };
+}
+function receber(r) {
+  dif = r.agora - Date.now();
+  if (r.user.papel === 'motorista') { B = { ...r, dif, folhas: [], recentes: [], periodos: [] }; guarda.por('tela', B); remonta(); }
+  else { D = r; guardaAdm(r); }
+  desenhar();
+}
+// administrador: o que ele já abriu fica guardado para consulta sem internet (últimos 8 meses vistos)
+function guardaAdm(r) {
+  const i = r.periodo.inicio, l = (guarda.ler('admk') || []).filter(x => x !== i); l.unshift(i);
+  l.splice(8).forEach(x => guarda.por('admf_' + x, null));
+  guarda.por('admk', l); guarda.por('admf_' + i, r.folhas); guarda.por('adm', { ...r, folhas: [] });
+}
+function limpaAparelho() { (guarda.ler('admk') || []).forEach(x => guarda.por('admf_' + x, null)); ['admk', 'adm', 'tela'].forEach(x => guarda.por(x, null)); B = null; perIni = ''; }
+function doAparelho() {
+  const key = (token || '').split('.')[0], r = guarda.ler('tela'), a = guarda.ler('adm');
+  if (r && r.registros && r.user.key === key) { B = r; dif = r.dif || 0; remonta(); }
+  else if (a && a.user.key === key) { D = { ...a, folhas: guarda.ler('admf_' + a.periodo.inicio) || [] }; dif = 0; }
+  else return false;
+  desenhar(); return true;
+}
+// guarda no celular, mostra na hora e tenta enviar
+function enfileira(q) {
+  fila.push({ key: B.user.key, ...q });
+  const ok = guarda.por('fila', fila); remonta(); desenhar();
+  toast(!ok ? 'Este celular não deixou guardar. Mantenha o app aberto até enviar.' : semRede ? 'Guardado no celular. Envio quando a internet voltar.' : 'Salvo.');
+  enviarFila();
+}
+let recusas = guarda.ler('recusas') || [];
+function faixa() {
+  if (eAdmin()) return semRede ? `<p class="aviso">Sem internet. Mostrando os dados de ${dataHora(D.agora)}. Para corrigir, assinar ou gerar PIN, precisa de internet.</p>` : '';
+  const n = ops().length, x = recusas.filter(q => q.key === D.user.key);
+  return x.map(q => `<div class="aviso ruim">${esc(q.txt)}<div class="fim"><button data-ok="${q.id}">Entendi</button></div></div>`).join('') +
+    (n ? `<div class="aviso"><div class="lin"><span class="g">${semRede ? 'Sem internet. ' : ''}${n} registro${n > 1 ? 's' : ''} guardado${n > 1 ? 's' : ''} no celular, esperando envio.</span><button id="envia">Enviar agora</button></div></div>` : semRede ? '<p class="aviso">Sem internet. Pode usar normalmente: tudo fica guardado no celular e é enviado depois.</p>' : '');
 }
 async function ocupado(b, f) {
   if (b) b.disabled = true;
@@ -208,6 +375,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; 
 /* ---------- entrada ---------- */
 async function telaEntrar() {
   $('#carrega').hidden = $('#app').hidden = $('#quem').hidden = $('#sair').hidden = true; $('#entrar').hidden = false; $('#lPin').value = '';
+  if (fila.length) $('#lDica').textContent = `${fila.length} registro${fila.length > 1 ? 's' : ''} guardado${fila.length > 1 ? 's' : ''} neste celular. Entre para enviar.`;
   try {
     const i = await api('publicInfo'), u = guarda.ler('ultimo');
     $('#lMot').innerHTML = '<option value="">Escolha seu nome</option>' + i.motoristas.map(m => `<option value="${esc(m.key)}"${m.key === u ? ' selected' : ''}>${esc(m.nome)}</option>`).join('');
@@ -229,9 +397,10 @@ async function entrar(q, pin) {
   token = r.token; guarda.por('token', token);
   const b = await api('bootstrap', token);
   if (b.user.papel === 'motorista') guarda.por('ultimo', b.user.key);
-  aba = ''; aberta = ''; noMes = false; receber(b); enviarFila();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  aba = ''; aberta = ''; noMes = false; limpaAparelho(); receber(b); enviarFila();
 }
-function sair() { token = null; D = null; guarda.por('token', null); guarda.por('tela', null); clearInterval(relogio); if ($('#dlg').open) $('#dlg').close(); telaEntrar(); }
+function sair() { token = null; D = null; guarda.por('token', null); limpaAparelho(); clearInterval(relogio); if ($('#dlg').open) $('#dlg').close(); telaEntrar(); }
 
 /* ---------- desenho ---------- */
 const ic = p => `<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
@@ -244,27 +413,23 @@ function desenhar() {
   $('#quem').textContent = eAdmin() ? 'Acesso geral' : curto(D.user.nome);
   const abas = eAdmin() ? [['painel', 'Painel'], ['folhas', 'Folhas'], ['cad', 'Cadastros']] : [['folhas', 'Minha folha'], ['hoje', 'Bater ponto'], ['conta', 'Conta']];
   if (!aba) aba = abas[0][0];
-  $('#menu').innerHTML = abas.map(a => `<button data-aba="${a[0]}"${a[0] === aba ? ' aria-current="page"' : ''}>${IC[a[0]]}${a[1]}${a[0] === 'hoje' && fila.length ? `<i>${fila.length}</i>` : ''}</button>`).join('');
+  $('#menu').innerHTML = abas.map(a => `<button data-aba="${a[0]}"${a[0] === aba ? ' aria-current="page"' : ''}>${IC[a[0]]}${a[1]}${a[0] === 'folhas' && !eAdmin() && ops().length ? `<i>${ops().length}</i>` : ''}</button>`).join('');
   clearInterval(relogio);
-  $('#tela').innerHTML = { hoje: tHoje, painel: tPainel, folhas: tFolhas, cad: tCad, conta: tConta }[aba]();
+  $('#tela').innerHTML = faixa() + { hoje: tHoje, painel: tPainel, folhas: tFolhas, cad: tCad, conta: tConta }[aba]();
   if (aba === 'hoje') { tic(); relogio = setInterval(tic, 1000); }
 }
-$('#menu').onclick = e => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; aberta = ''; noMes = false; desenhar(); scrollTo(0, 0); } };
+$('#menu').onclick = e => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; aberta = ''; noMes = false; if (B) { perIni = ''; remonta(); } desenhar(); scrollTo(0, 0); } };
 
 const agoraTxt = (o, ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', ...o }).format(ms ?? Date.now() + dif);
 const diaIso = ms => agoraTxt({ year: 'numeric', month: '2-digit', day: '2-digit' }, ms).split('/').reverse().join('-');
 function tic() {
   const h = $('#hora'); if (!h) return;
   h.textContent = agoraTxt({ hour: '2-digit', minute: '2-digit' });
-  if (diaIso() !== D.hoje && !h.dataset.v) { h.dataset.v = 1; api('bootstrap', token).then(receber).catch(() => {}); }
+  if (diaIso() !== D.hoje && !h.dataset.v) { h.dataset.v = 1; remonta(); desenhar(); api('bootstrap', token).then(receber).catch(() => {}); }
 }
 
 /* motorista: hoje */
-function comFila(d) {
-  const x = { ...d, pend: {} };
-  fila.filter(q => q.key === D.user.key && q.data === d.data).forEach(q => { if (!x[q.campo]) { x[q.campo] = agoraTxt({ hour: '2-digit', minute: '2-digit' }, q.quando); x.pend[q.campo] = 1; } });
-  return x;
-}
+const comFila = d => ({ ...d, pend: D.pc[d.data] || {} });
 // antes das 5h, uma jornada de ontem ainda aberta continua valendo (viagem que passou da meia-noite)
 let novoDia = false, noMes = false;
 function diaAtivo() {
@@ -275,8 +440,8 @@ function diaAtivo() {
 const proxima = d => d.saida ? '' : !d.entrada ? 'entrada' : !d.saidaInt ? 'saidaInt' : !d.retornoInt ? 'retornoInt' : 'saida';
 const BT = { entrada: 'Registrar entrada', saidaInt: 'Sair para o intervalo', retornoInt: 'Voltar do intervalo', saida: 'Registrar saída' };
 function tHoje() {
-  const { d, ontem } = diaAtivo(), p = proxima(d), n = fila.filter(q => q.key === D.user.key).length;
-  const falta = D.folhas[0] && !D.folhas[0].fechadoEm && !D.folhas[0].confirmadoEm ? D.folhas[0].dias.filter(x => x.alertas.includes('Horário faltando')) : [];
+  const { d, ontem } = diaAtivo(), p = proxima(d), f = D.folhaAtual;
+  const falta = f.fechadoEm || f.confirmadoEm ? [] : f.dias.filter(x => x.alertas.includes('Horário faltando'));
   return `<section class="bate"><p>${esc(d.dia.toLowerCase().replace(/^./, c => c.toUpperCase()))}, ${br(d.data)}${ontem ? ' (dia que começou ontem)' : ''}</p><p class="h num" id="hora"></p>
     ${p ? `<button class="p" data-bate="${p}">${BT[p]}</button>` : '<p style="font-size:18px;font-weight:700">Dia encerrado. Bom descanso.</p>'}
     ${p === 'saidaInt' ? '<button class="txt" data-bate="saida">Encerrar o dia sem intervalo</button>' : ''}
@@ -285,41 +450,61 @@ function tHoje() {
   ${facts(d, 'g', d.pend)}
   <div class="lin"><button class="g" data-edit="${d.data}">Preencher horários ou observação</button></div>
   ${d.obs ? `<p class="card">Observação: ${esc(d.obs)}</p>` : ''}
-  ${n ? `<p class="aviso">${n} registro${n > 1 ? 's' : ''} guardado${n > 1 ? 's' : ''} no celular. ${window.PONTO_API ? 'O envio é automático quando a internet voltar.' : 'Envio automático quando a internet voltar. Não feche esta página.'}</p>` : ''}
   ${falta.length ? `<section class="card"><h2>Dias para completar</h2><div class="chips">${falta.map(x => `<button data-edit="${x.data}">${DS[x.dia]} ${brc(x.data)}</button>`).join('')}</div></section>` : ''}`;
 }
+// folha fechada ou assinada não aceita mudança do motorista
+function travada(data) { const f = D.fecho(data); return f.fechadoEm ? 'Essa folha já foi fechada. Fale com o administrador.' : f.confirmadoEm ? 'Você já assinou essa folha. Fale com o administrador para corrigir.' : ''; }
 function bater(campo) {
-  const { d } = diaAtivo(), quando = Date.now() + dif;
-  const h = agoraTxt({ hour: '2-digit', minute: '2-digit' }, quando);
+  const { d } = diaAtivo(), h = horaDe(Date.now() + dif);
+  if (travada(d.data)) { toast(travada(d.data)); return; }
   abrir(`<h3>${R[campo]} às ${h}?</h3><p class="sub" style="margin-top:6px">${DS[d.dia]}, ${br(d.data)}</p><p class="err"></p><div class="fim"><button data-x>Voltar</button><button class="p" id="sim">Confirmar</button></div>`);
   $('#sim').onclick = async e => {
-    const ms = Date.now() + dif;
-    try { const r = await ocupado(e.target, () => fila.some(q => q.key === D.user.key) ? Promise.reject({ rede: true }) : api('baterPonto', token, d.data, campo)); fechar(); receber(r); toast(R[campo] + ' registrada.'); }
-    catch (x) {
+    const quando = Date.now() + dif;
+    try {
+      if (ops().length || semRede) throw { rede: true };
+      const r = await ocupado(e.target, () => limite(api('baterPonto', token, d.data, campo), 10000)); fechar(); receber(r); toast(R[campo] + ' registrada.');
+    } catch (x) {
       if (!x.rede) { erro(x.message); return; }
-      fila.push({ key: D.user.key, data: d.data, campo, quando: ms });
-      const salvo = guarda.por('fila', fila);
-      fechar(); desenhar(); toast(salvo ? 'Sem internet: horário guardado no celular.' : 'Sem internet: mantenha esta página aberta até enviar.');
-      enviarFila();
+      fechar(); enfileira({ tipo: 'bate', data: d.data, campo, quando });
     }
   };
 }
+const ENVIO = {
+  bate: q => ['baterPonto', token, q.data, q.campo, q.quando],
+  dia: q => ['salvarDia', token, q.key, q.data, { ...q.v, motivo: q.motivo, base: q.base }, q.data],
+  assina: q => ['confirmarFolha', token, q.inicio, q.img, q.quando, q.resumo]
+};
+const nomeOp = q => q.tipo === 'assina' ? `A assinatura de ${mesDe(K.periodo_(q.inicio))} não foi aceita` : q.tipo === 'dia' ? `O dia ${brc(q.data)} (${C.map(c => q.v[c]).filter(Boolean).join(', ') || q.v.obs || 'sem horários'}) não foi salvo` : `${R[q.campo]} de ${brc(q.data)} às ${horaDe(q.quando)} não entrou`;
 async function enviarFila() {
-  if (enviando || !token || !D || eAdmin()) return;
-  enviando = true;
+  if (enviando || !token || !B) return;
+  enviando = true; let n = 0, recusou = false;
   try {
     let q;
-    while ((q = fila.find(x => x.key === D.user.key))) {
-      try { const r = await api('baterPonto', token, q.data, q.campo, q.quando); fila = fila.filter(x => x !== q); guarda.por('fila', fila); receber(r); }
-      catch (x) {
+    while (token && B && (q = ops()[0])) {
+      const tira = () => { fila = fila.filter(x => x !== q); guarda.por('fila', fila); };
+      try {
+        const r = await api(...ENVIO[q.tipo || 'bate'](q)); tira(); n++;
+        dif = r.agora - Date.now(); B = { ...r, dif, folhas: [], recentes: [], periodos: [] }; guarda.por('tela', B);
+      } catch (x) {
         if (x.rede || !token) break;
-        fila = fila.filter(y => y !== q); guarda.por('fila', fila); desenhar();
-        toast(`${R[q.campo]} de ${brc(q.data)} às ${agoraTxt({ hour: '2-digit', minute: '2-digit' }, q.quando)} não entrou: ${x.message}`);
+        tira(); recusou = true; recusas.push({ id: Date.now() + '' + Math.floor(Math.random() * 1e4), key: q.key, txt: `${nomeOp(q)}: ${x.message}` }); guarda.por('recusas', recusas);
       }
     }
-  } finally { enviando = false; }
+    // o servidor recusou algo: busca como o dia está lá
+    if (recusou && token && B) { const r = await api('bootstrap', token); B = { ...r, dif, folhas: [], recentes: [], periodos: [] }; guarda.por('tela', B); }
+  } catch (e) {} finally { enviando = false; }
+  if (token && B) { remonta(); redesenha(); if (n && !ops().length) toast(n > 1 ? `${n} registros enviados.` : 'Registro enviado.'); }
 }
-addEventListener('online', enviarFila); setInterval(() => { if (fila.length) enviarFila(); }, 60000);
+// a internet voltou, o app voltou para a frente, ou a cada 20 segundos
+async function tentaRede() {
+  if (!token) { if (!$('#entrar').hidden && $('#lMot').options.length < 2) telaEntrar(); return; }
+  if (navigator.onLine === false) { rede(false); return; }
+  if (B && ops().length) return enviarFila();
+  if (semRede && D) try { const r = await api('bootstrap', token, D.periodo.inicio); if (!B || !ops().length) { if (!B) { D = r; guardaAdm(r); redesenha(); } else { B = { ...r, dif: r.agora - Date.now(), folhas: [], recentes: [], periodos: [] }; guarda.por('tela', B); remonta(); redesenha(); } } } catch (e) {}
+}
+addEventListener('online', tentaRede); addEventListener('offline', () => rede(false));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tentaRede(); });
+setInterval(() => { if (!document.hidden && (semRede || fila.length)) tentaRede(); }, 20000);
 
 /* folhas */
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -367,14 +552,15 @@ function umaFolha(f) {
   <div class="lin">${estado(f)}${a && f.fechadoEm ? '<button data-reabre>Reabrir folha</button>' : ''}</div>
   <section class="recs">${f.dias.map(d => {
     const pode = d.data <= D.hoje, al = pode ? d.alertas : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
-    return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
+    return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${!a && D.pc[d.data] ? '<span class="tag am" style="margin-top:5px">a enviar</span>' : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
   }).join('')}</section><p class="sub">Toque em um dia para preencher ou corrigir.</p>
-  <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a]].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
+  <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a]].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>${x[3] && !a && D.pAss[f.inicio] ? '<span class="tag am">a enviar</span>' : ''}` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
   <section class="card"><h2>Relatório para imprimir</h2><p class="sub">Dia, data, nome, entrada, intervalo, saída e observação, com as assinaturas do funcionário e do gerente. Quem não assinou pelo app fica com a linha em branco para assinar no papel.</p>
   <div class="fim"><button class="p" data-ver="${esc(f.driverKey)}">Gerar relatório</button></div></section>`;
 }
 const dono = () => eAdmin() ? aberta : D.user.key;
 function achaDia(data) {
+  if (B) return D.dia(data);
   const f = D.folhas.find(x => x.driverKey === dono());
   const d = f && f.dias.find(x => x.data === data); if (d) return d;
   const r = D.recentes.find(x => x.key === dono()); return r && [r.hoje, r.ontem].find(x => x.data === data);
@@ -382,7 +568,7 @@ function achaDia(data) {
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 function editar(data) {
   const d = achaDia(data), k = dono(); if (!d) return;
-  if (fila.some(q => q.key === k)) { toast('Espere o envio dos registros guardados.'); return; }
+  if (B && travada(data)) { toast(travada(data)); return; }
   abrir(`<form id="fDia"><h3>${DS[d.dia]}, ${br(data)}</h3><div class="quatro">${C.map(c => `<div><label for="e_${c}">${R[c]}</label><input class="hora num" id="e_${c}" value="${d[c]}" type="text" inputmode="numeric" maxlength="5" placeholder="00:00" autocomplete="off"></div>`).join('')}</div>
   <p class="sub" style="margin-top:8px">Digite só os números: 0730 vira 07:30.</p>
   <label for="e_obs">Observação</label><input id="e_obs" maxlength="200" value="${esc(d.obs)}"><div class="chips">${['Folga', 'Viagem', 'Férias', 'Atestado', 'Falta'].map(x => `<button type="button" data-chip="${x}">${x}</button>`).join('')}</div>
@@ -410,6 +596,16 @@ function editar(data) {
     const ruim = hs.findIndex(h => h.value && !HORA.test(h.value));
     if (ruim >= 0) { erro(`${R[C[ruim]]}: escreva a hora completa, de 00:00 a 23:59.`); hs[ruim].focus(); hs[ruim].select(); return; }
     const v = { obs: $('#e_obs').value, motivo: $('#e_mot') ? $('#e_mot').value : '' }; C.forEach(c => v[c] = $('#e_' + c).value);
+    if (B) {
+      try {
+        const base = { obs: d.obs }; C.forEach(c => base[c] = d[c]);
+        const motivo = v.motivo.trim(); delete v.motivo; v.obs = K.limpar_(v.obs, 200);
+        if ([...C, 'obs'].every(c => v[c] === base[c])) { fechar(); return; }
+        if (!motivo && C.some(c => base[c] && v[c] !== base[c])) throw { message: 'Escreva o motivo da correção.' };
+        K.validarHoras_(v); fechar(); enfileira({ tipo: 'dia', data, v, base, motivo });
+      } catch (x) { erro(x.message); }
+      return;
+    }
     try { const r = await ocupado($('#e_ok'), () => api('salvarDia', token, k, data, v, D.periodo.inicio)); fechar(); receber(r); toast('Dia salvo.'); } catch (x) { erro(x.message); }
   };
   api('historicoDia', token, k, data).then(h => {
@@ -457,9 +653,10 @@ function assinar() {
   $('#sim').onclick = async e => {
     if (!pronta && risco < 60) { erro('Assine no quadro antes de salvar.'); return; }
     const s = imagem();
+    if (!a) { fechar(); fila = fila.filter(q => !(q.tipo === 'assina' && q.key === B.user.key && q.inicio === ini)); enfileira({ tipo: 'assina', inicio: ini, img: s, quando: Date.now() + dif, resumo: K.resumo_(f) }); return; }
     try {
-      const r = await ocupado(e.target, () => a ? api('fecharFolha', token, f.driverKey, ini, true, s) : api('confirmarFolha', token, ini, s));
-      if (a) guarda.por('rubrica', { k: D.user.key, img: s });
+      const r = await ocupado(e.target, () => api('fecharFolha', token, f.driverKey, ini, true, s));
+      guarda.por('rubrica', { k: D.user.key, img: s });
       fechar(); receber(r); toast('Folha assinada.');
     } catch (x) { erro(x.message); }
   };
@@ -468,8 +665,15 @@ async function verFolha(k) {
   const ini = D.periodo.inicio;
   abrir('<p>Montando o relatório…</p>', true);
   try {
-    const r = await api('verFolha', token, k, ini);
-    $('#dlg').innerHTML = `<div class="lin"><h3 class="g">Relatório de ${mesDe(D.periodo)}</h3><button data-x>Fechar</button><button id="pdf">Baixar PDF</button><button class="p" id="impr">Imprimir</button></div><p class="err"></p><div class="papel">${r.html}</div>`;
+    let r, nota = '';
+    try { if (semRede || ops().length) throw { rede: true }; r = await limite(api('verFolha', token, k, ini), 15000); }
+    catch (x) {
+      if (!x.rede) throw x;
+      const f = D.folhas.find(x => x.driverKey === k);
+      r = { html: K.folhaHtml_({ ...f, assinaturas: { motorista: (D.pAss || {})[ini] } }) };
+      if ((f.confirmadoEm && !(D.pAss || {})[ini]) || f.fechadoEm) nota = 'Montado no celular, sem internet: o desenho das assinaturas já enviadas só aparece com internet.';
+    }
+    $('#dlg').innerHTML = `<div class="lin"><h3 class="g">Relatório de ${mesDe(D.periodo)}</h3><button data-x>Fechar</button><button id="pdf">Baixar PDF</button><button class="p" id="impr">Imprimir</button></div>${nota ? `<p class="aviso" style="margin-top:10px">${nota}</p>` : ''}<p class="err"></p><div class="papel">${r.html}</div>`;
     $('#impr').onclick = () => {
       if (window.TESTE) { erro('A impressão funciona no app publicado. Nesta página de teste, veja o modelo abaixo.'); return; }
       const t = document.title, f = D.folhas.find(x => x.driverKey === k);
@@ -543,7 +747,7 @@ function abrir(h, larga) { const d = $('#dlg'); d.className = larga ? 'larga' : 
 function fechar() { $('#dlg').close(); }
 function erro(m) { const e = $('#dlg .err'); if (e) e.textContent = m; }
 $('#dlg').onclick = e => { if (e.target.closest('[data-x]')) fechar(); const c = e.target.closest('[data-chip]'); if (c) $('#e_obs').value = c.dataset.chip; };
-$('#sair').onclick = () => { abrir(`<h3>Sair do app?</h3><p style="margin-top:8px">${fila.length ? 'Há registros guardados no celular que ainda não foram enviados. Eles ficam guardados até você entrar de novo.' : 'Você vai precisar do PIN para entrar de novo.'}</p><div class="fim"><button data-x>Voltar</button><button class="p" id="sim">Sair</button></div>`); $('#sim').onclick = sair; };
+$('#sair').onclick = () => { abrir(`<h3>Sair do app?</h3><p style="margin-top:8px">${semRede ? 'Você está sem internet: se sair, só consegue entrar de novo quando a internet voltar. ' : ''}${fila.length ? 'Há registros ainda não enviados. Eles ficam guardados neste celular até você entrar de novo.' : 'Você vai precisar do PIN para entrar de novo.'}</p><div class="fim"><button data-x>Voltar</button><button class="p" id="sim">Sair</button></div>`); $('#sim').onclick = sair; };
 $('#tela').onclick = e => {
   const t = s => e.target.closest(s); let b;
   if ((b = t('[data-bate]'))) bater(b.dataset.bate);
@@ -555,11 +759,17 @@ $('#tela').onclick = e => {
   else if ((b = t('[data-gente]'))) { aberta = b.dataset.gente; noMes = false; desenhar(); scrollTo(0, 0); }
   else if ((b = t('[data-mes]'))) {
     const ini = b.dataset.mes, abre = () => { noMes = true; desenhar(); scrollTo(0, 0); };
-    if (ini === D.periodo.inicio) abre();
-    else ocupado(b, () => api('bootstrap', token, ini)).then(r => { noMes = true; receber(r); scrollTo(0, 0); }).catch(x => toast(x.message));
+    if (B) { perIni = ini; remonta(); abre(); }
+    else if (ini === D.periodo.inicio) abre();
+    else ocupado(b, () => limite(api('bootstrap', token, ini), 25000)).then(r => { noMes = true; receber(r); scrollTo(0, 0); }).catch(x => {
+      const f = x.rede && guarda.ler('admf_' + ini);
+      if (f) { D = { ...D, periodo: K.periodo_(ini), folhas: f }; abre(); } else toast(x.rede ? 'Sem internet. Esse mês ainda não foi aberto neste aparelho.' : x.message);
+    });
   }
   else if (t('#novoDia')) { novoDia = true; desenhar(); }
   else if (t('#csv')) csv();
+  else if ((b = t('#envia'))) ocupado(b, enviarFila).then(() => { if (ops().length) toast('Ainda sem internet. O envio é automático quando ela voltar.'); });
+  else if ((b = t('[data-ok]'))) { recusas = recusas.filter(q => q.id !== b.dataset.ok); guarda.por('recusas', recusas); desenhar(); }
   else if (t('#assina')) assinar();
   else if (t('[data-reabre]')) { const k = aberta, i = D.periodo.inicio; pergunta('Reabrir a folha?', 'A assinatura do gerente é apagada e os horários voltam a aceitar correção. Se algum horário mudar, o motorista também assina de novo.', 'Reabrir folha', () => api('fecharFolha', token, k, i, false)); }
   else if ((b = t('[data-pin]'))) { const k = b.dataset.pin; pergunta('Gerar PIN novo?', 'O app cria o PIN e já prepara a mensagem de WhatsApp com usuário, PIN e link. O PIN anterior deixa de funcionar.', 'Gerar PIN', () => api('userResetPin', token, k)); }
@@ -582,7 +792,10 @@ if (window.matchMedia('(display-mode: standalone)').matches || navigator.standal
 if (!token) telaEntrar();
 else {
   const tem = doAparelho();
-  api('bootstrap', token).then(r => { receber(r); enviarFila(); }).catch(x => { if (token && !tem) { telaEntrar(); $('#lErr').textContent = x.message; } });
+  api('bootstrap', token, !B && D ? D.periodo.inicio : undefined).then(r => {
+    if (tem && !B && noMes && r.periodo.inicio !== D.periodo.inicio) { D = { ...r, periodo: D.periodo, folhas: D.folhas }; redesenha(); } else receber(r);
+    enviarFila();
+  }).catch(x => { if (token && !tem) { telaEntrar(); $('#lErr').textContent = x.message; } });
 }
 window.PONTO = { entrar };
 }
