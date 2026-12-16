@@ -720,6 +720,8 @@ function tCad() {
   const r = D.regras;
   return `<section class="card"><h2>Motoristas</h2><p class="sub">Toque em <b>Gerar PIN e mensagem</b> para enviar o acesso completo pelo WhatsApp.</p>${D.usuarios.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b><button data-pin="${esc(u.key)}">Gerar PIN e mensagem</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button></div>`).join('')}
   <form class="linha" id="fNovo"><input class="g" id="nNome" aria-label="Nome do novo motorista" placeholder="Nome completo do novo motorista"><button class="p">Adicionar</button></form></section>
+  ${D.admins ? `<section class="card"><h2>Administradores</h2><p class="sub">Veem tudo, corrigem horários, assinam folhas e geram PIN.</p>${D.admins.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b>${u.key === D.user.key ? '<span class="tag">Você</span>' : `<button data-pin="${esc(u.key)}">Gerar PIN e mensagem</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button>`}</div>`).join('')}
+  <form class="linha" id="fAdm"><input class="g" id="nAdm" aria-label="Nome do novo administrador" placeholder="Nome do novo administrador"><button class="p">Adicionar</button></form></section>` : ''}
   <form class="card" id="fReg"><h2>Feriados</h2><label for="r_fer">Feriados locais e móveis</label><input id="r_fer" placeholder="Ex.: 26/03/2027, 02/07/2027" value="${r.feriados.map(br).join(', ')}"><p class="sub">Os feriados nacionais de data fixa já estão incluídos.</p><p class="err" id="rErr"></p><div class="fim"><button class="p">Salvar feriados</button></div></form>` + tConta();
 }
 function tConta() {
@@ -727,7 +729,7 @@ function tConta() {
 }
 const LINK = 'https://ponto-frota.github.io/';
 function mostraPin(r) {
-  const msg = `*Ponto dos Motoristas*\n${r.nome.split(' ')[0]}, seu acesso:\n\nUsuário: *${r.nome}*\nPIN: *${r.pin}*\n\nAbra o link: ${LINK}\nEscolha seu nome e digite o PIN.\n\nPara deixar o ícone no celular:\nAndroid: menu ⋮ do Chrome > Adicionar à tela inicial.\niPhone: no Safari, Compartilhar > Adicionar à Tela de Início.\n\nDepois você pode trocar o PIN em Conta.`;
+  const msg = `*Ponto dos Motoristas*\n${r.nome.split(' ')[0]}, seu acesso:\n\nUsuário: *${r.nome}*\nPIN: *${r.pin}*\n\nAbra o link: ${LINK}\n${r.papel === 'admin' ? `Toque em "Acesso da administração", escreva *${r.nome}* e digite o PIN.` : 'Escolha seu nome e digite o PIN.'}\n\nPara deixar o ícone no celular:\nAndroid: menu ⋮ do Chrome > Adicionar à tela inicial.\niPhone: no Safari, Compartilhar > Adicionar à Tela de Início.\n\nDepois você pode trocar o PIN em ${r.papel === 'admin' ? 'Cadastros, Minha conta' : 'Conta'}.`;
   abrir(`<h3>Acesso de ${esc(curto(r.nome))}</h3><p class="pin num">${r.pin}</p><label for="msg">Mensagem para WhatsApp</label><textarea id="msg" rows="11" readonly>${esc(msg)}</textarea>
   <div class="fim"><button id="cop">Copiar texto</button><a class="bt" id="zap" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(msg)}">Abrir WhatsApp</a></div><p class="sub" style="margin-top:12px">Envie agora: o PIN não aparece de novo. Se perder, gere outro.</p><div class="fim"><button data-x>Fechar</button></div>`);
   $('#cop').onclick = () => {
@@ -773,11 +775,12 @@ $('#tela').onclick = e => {
   else if (t('#assina')) assinar();
   else if (t('[data-reabre]')) { const k = aberta, i = D.periodo.inicio; pergunta('Reabrir a folha?', 'A assinatura do gerente é apagada e os horários voltam a aceitar correção. Se algum horário mudar, o motorista também assina de novo.', 'Reabrir folha', () => api('fecharFolha', token, k, i, false)); }
   else if ((b = t('[data-pin]'))) { const k = b.dataset.pin; pergunta('Gerar PIN novo?', 'O app cria o PIN e já prepara a mensagem de WhatsApp com usuário, PIN e link. O PIN anterior deixa de funcionar.', 'Gerar PIN', () => api('userResetPin', token, k)); }
-  else if ((b = t('[data-ativo]'))) { const k = b.dataset.ativo, v = !!b.dataset.v; pergunta(v ? 'Ativar motorista?' : 'Desativar motorista?', v ? 'Ele volta a entrar com o PIN que tinha.' : 'Ele não consegue mais entrar. Os registros continuam guardados.', v ? 'Ativar' : 'Desativar', () => api('userAtivo', token, k, v)); }
+  else if ((b = t('[data-ativo]'))) { const k = b.dataset.ativo, v = !!b.dataset.v; pergunta(v ? 'Ativar acesso?' : 'Desativar acesso?', v ? 'Ele volta a entrar com o PIN que tinha.' : 'Ele não consegue mais entrar. Os registros continuam guardados.', v ? 'Ativar' : 'Desativar', () => api('userAtivo', token, k, v)); }
 };
 $('#tela').onsubmit = async e => {
   e.preventDefault(); const id = e.target.id, b = e.submitter;
   try {
+    if (id === 'fAdm') { const r = await ocupado(b, () => api('userCreate', token, $('#nAdm').value, 'admin')); mostraPin(r); receber(await api('bootstrap', token, D.periodo.inicio)); }
     if (id === 'fNovo') { const r = await ocupado(b, () => api('userCreate', token, $('#nNome').value)); mostraPin(r); receber(await api('bootstrap', token, D.periodo.inicio)); }
     if (id === 'fReg') {
       $('#rErr').textContent = ''; const r = {};
