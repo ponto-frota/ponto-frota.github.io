@@ -360,7 +360,7 @@ function enfileira(q) {
 }
 let recusas = guarda.ler('recusas') || [];
 function faixa() {
-  if (eAdmin()) return semRede ? `<p class="aviso">Sem internet. Mostrando os dados de ${dataHora(D.agora)}. Para corrigir, assinar ou gerar PIN, precisa de internet.</p>` : '';
+  if (eAdmin()) return semRede ? `<p class="aviso">Sem internet. Mostrando os dados de ${dataHora(D.agora)}.${D.user.dono ? ' Para corrigir, assinar ou gerar PIN, precisa de internet.' : ''}</p>` : '';
   const n = ops().length, x = recusas.filter(q => q.key === D.user.key);
   return x.map(q => `<div class="aviso ruim">${esc(q.txt)}<div class="fim"><button data-ok="${q.id}">Entendi</button></div></div>`).join('') +
     (n ? `<div class="aviso"><div class="lin"><span class="g">${semRede ? 'Sem internet. ' : ''}${n} registro${n > 1 ? 's' : ''} guardado${n > 1 ? 's' : ''} no celular, esperando envio.</span><button id="envia">Enviar agora</button></div></div>` : semRede ? '<p class="aviso">Sem internet. Pode usar normalmente: tudo fica guardado no celular e é enviado depois.</p>' : '');
@@ -408,12 +408,12 @@ const IC = { painel: ic('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x=
 const stat = (t, v) => `<div class="stat num"><span>${t}</span><b>${v}</b></div>`;
 const facts = (d, cls, pend = {}) => `<div class="facts num ${cls || ''}">${C.map(c => `<div><span>${CR[c]}</span><b>${d[c] || '–'}</b>${pend[c] ? '<span class="tag am">a enviar</span>' : ''}</div>`).join('')}${/c5/.test(cls) ? `<div class="t"><span>Horas</span><b>${d.total ? hm(d.total) : '–'}</b></div>` : ''}</div>`;
 const eAdmin = () => D.user.papel === 'admin';
-// só o dono corrige horários e reabre folhas; os outros administradores consultam, imprimem e assinam
+// entre os administradores, só o dono altera; os outros visualizam e imprimem
 const podeEditar = () => !eAdmin() || !!D.user.dono;
 function desenhar() {
   $('#carrega').hidden = $('#entrar').hidden = true; $('#app').hidden = $('#quem').hidden = $('#sair').hidden = false;
   $('#quem').textContent = eAdmin() ? 'Acesso geral' : curto(D.user.nome);
-  const abas = eAdmin() ? [['painel', 'Painel'], ['folhas', 'Folhas'], ['cad', 'Cadastros']] : [['folhas', 'Minha folha'], ['hoje', 'Bater ponto'], ['conta', 'Conta']];
+  const abas = eAdmin() ? [['painel', 'Painel'], ['folhas', 'Folhas'], D.user.dono ? ['cad', 'Cadastros'] : ['conta', 'Conta']] : [['folhas', 'Minha folha'], ['hoje', 'Bater ponto'], ['conta', 'Conta']];
   if (!aba) aba = abas[0][0];
   $('#menu').innerHTML = abas.map(a => `<button data-aba="${a[0]}"${a[0] === aba ? ' aria-current="page"' : ''}>${IC[a[0]]}${a[1]}${a[0] === 'folhas' && !eAdmin() && ops().length ? `<i>${ops().length}</i>` : ''}</button>`).join('');
   clearInterval(relogio);
@@ -556,7 +556,7 @@ function umaFolha(f) {
     const pode = d.data <= D.hoje && podeEditar(), al = d.data <= D.hoje ? d.alertas : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
     return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : d.data <= D.hoje ? 'Sem registro.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${!a && D.pc[d.data] ? '<span class="tag am" style="margin-top:5px">a enviar</span>' : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
   }).join('')}</section>${podeEditar() ? '<p class="sub">Toque em um dia para preencher ou corrigir.</p>' : ''}
-  <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a && (D.user.dono || !f.fechadoEm || f.fechadoPor === D.user.nome)]].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>${x[3] && !a && D.pAss[f.inicio] ? '<span class="tag am">a enviar</span>' : ''}` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
+  <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a && D.user.dono]].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>${x[3] && !a && D.pAss[f.inicio] ? '<span class="tag am">a enviar</span>' : ''}` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
   <section class="card"><h2>Relatório para imprimir</h2><p class="sub">Dia, data, nome, entrada, intervalo, saída e observação, com as assinaturas do funcionário e do gerente. Quem não assinou pelo app fica com a linha em branco para assinar no papel.</p>
   <div class="fim"><button class="p" data-ver="${esc(f.driverKey)}">Gerar relatório</button></div></section>`;
 }
@@ -622,7 +622,7 @@ function assinar() {
   ${falta ? `<p class="aviso" style="margin-top:10px">${falta} dia${falta > 1 ? 's' : ''} com horário faltando. Confira antes de assinar.</p>` : ''}${a && !f.confirmadoEm ? '<p class="aviso" style="margin-top:10px">O motorista ainda não assinou. Ele pode assinar depois.</p>' : ''}
   <div class="quadro"><canvas id="pad" aria-label="Espaço para assinar com o dedo"></canvas><span id="dica">Assine aqui com o dedo</span></div>
   <div class="lin" style="margin-top:8px"><button id="limpa">Limpar</button>${velha && velha.k === D.user.key ? '<button class="g" id="usa">Usar minha última assinatura</button>' : ''}</div>
-  <p class="sub" style="margin-top:10px">${a ? D.user.dono ? 'Ao assinar, a folha fica fechada. Você pode reabrir se precisar corrigir.' : 'Ao assinar, a folha fica fechada. Só o André pode reabrir.' : 'Depois de assinar, só o administrador corrige os horários deste período.'}</p>
+  <p class="sub" style="margin-top:10px">${a ? 'Ao assinar, a folha fica fechada. Você pode reabrir se precisar corrigir.' : 'Depois de assinar, só o administrador corrige os horários deste período.'}</p>
   <p class="err" role="alert"></p><div class="fim"><button data-x>Cancelar</button><button class="p" id="sim">Assinar folha</button></div>`);
   const cv = $('#pad'), z = Math.min(3, Math.max(2, devicePixelRatio || 1)), cx = cv.getContext('2d');
   cv.width = cv.clientWidth * z; cv.height = cv.clientHeight * z;
@@ -722,7 +722,7 @@ function tCad() {
   const r = D.regras;
   return `<section class="card"><h2>Motoristas</h2><p class="sub">Toque em <b>Gerar PIN e mensagem</b> para enviar o acesso completo pelo WhatsApp.</p>${D.usuarios.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b><button data-pin="${esc(u.key)}">Gerar PIN e mensagem</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button></div>`).join('')}
   <form class="linha" id="fNovo"><input class="g" id="nNome" aria-label="Nome do novo motorista" placeholder="Nome completo do novo motorista"><button class="p">Adicionar</button></form></section>
-  ${D.admins ? `<section class="card"><h2>Administradores</h2><p class="sub">Veem tudo, imprimem, assinam folhas e geram PIN de motorista. Só você corrige horários, reabre folhas e altera administradores.</p>${D.admins.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b>${u.key === D.user.key ? '<span class="tag">Você</span>' : `<button data-pin="${esc(u.key)}">Gerar PIN e mensagem</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button>`}</div>`).join('')}
+  ${D.admins ? `<section class="card"><h2>Administradores</h2><p class="sub">Só visualizam e imprimem. Corrigir horários, assinar como gerente, gerar PIN e cadastrar é só com você.</p>${D.admins.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b>${u.key === D.user.key ? '<span class="tag">Você</span>' : `<button data-pin="${esc(u.key)}">Gerar PIN e mensagem</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button>`}</div>`).join('')}
   <form class="linha" id="fAdm"><input class="g" id="nAdm" aria-label="Nome do novo administrador" placeholder="Nome do novo administrador"><button class="p">Adicionar</button></form></section>` : ''}
   <form class="card" id="fReg"><h2>Feriados</h2><label for="r_fer">Feriados locais e móveis</label><input id="r_fer" placeholder="Ex.: 26/03/2027, 02/07/2027" value="${r.feriados.map(br).join(', ')}"><p class="sub">Os feriados nacionais de data fixa já estão incluídos.</p><p class="err" id="rErr"></p><div class="fim"><button class="p">Salvar feriados</button></div></form>` + tConta();
 }
@@ -731,7 +731,7 @@ function tConta() {
 }
 const LINK = 'https://ponto-frota.github.io/';
 function mostraPin(r) {
-  const msg = `*Ponto dos Motoristas*\n${r.nome.split(' ')[0]}, seu acesso:\n\nUsuário: *${r.nome}*\nPIN: *${r.pin}*\n\nAbra o link: ${LINK}\n${r.papel === 'admin' ? `Toque em "Acesso da administração", escreva *${r.nome}* e digite o PIN.` : 'Escolha seu nome e digite o PIN.'}\n\nPara deixar o ícone no celular:\nAndroid: menu ⋮ do Chrome > Adicionar à tela inicial.\niPhone: no Safari, Compartilhar > Adicionar à Tela de Início.\n\nDepois você pode trocar o PIN em ${r.papel === 'admin' ? 'Cadastros, Minha conta' : 'Conta'}.`;
+  const msg = `*Ponto dos Motoristas*\n${r.nome.split(' ')[0]}, seu acesso:\n\nUsuário: *${r.nome}*\nPIN: *${r.pin}*\n\nAbra o link: ${LINK}\n${r.papel === 'admin' ? `Toque em "Acesso da administração", escreva *${r.nome}* e digite o PIN.` : 'Escolha seu nome e digite o PIN.'}\n\nPara deixar o ícone no celular:\nAndroid: menu ⋮ do Chrome > Adicionar à tela inicial.\niPhone: no Safari, Compartilhar > Adicionar à Tela de Início.\n\nDepois você pode trocar o PIN em Conta.`;
   abrir(`<h3>Acesso de ${esc(curto(r.nome))}</h3><p class="pin num">${r.pin}</p><label for="msg">Mensagem para WhatsApp</label><textarea id="msg" rows="11" readonly>${esc(msg)}</textarea>
   <div class="fim"><button id="cop">Copiar texto</button><a class="bt" id="zap" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(msg)}">Abrir WhatsApp</a></div><p class="sub" style="margin-top:12px">Envie agora: o PIN não aparece de novo. Se perder, gere outro.</p><div class="fim"><button data-x>Fechar</button></div>`);
   $('#cop').onclick = () => {
