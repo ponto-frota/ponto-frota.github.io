@@ -339,7 +339,7 @@ function quadrosMes(k) {
       const ini = iso(a, m - 1, 16), fim = iso(a, m, 15), d = dias(ini);
       if (ini < PRIMEIRO && !d) return '';
       const s = k ? ((D.assinadas || {})[k] || {})[ini] || '' : '', av = k && eAdmin() ? aConferir(k, ini) : 0;
-      const t = s === 'mg' ? '<span class="tag">Assinada</span>' : !eAdmin() && s ? `<span class="tag ${s === 'g' ? 'am' : ''}">${s === 'g' ? 'Falta você assinar' : 'Você assinou'}</span>` : av ? `<span class="tag am">${av} para conferir</span>` : ini === D.atual ? '<span class="tag">Mês atual</span>' : k && d ? `<span class="tag">${d} dia${d > 1 ? 's' : ''}</span>` : '';
+      const t = s === 'mg' ? '<span class="tag">Assinada</span>' : !eAdmin() && s ? `<span class="tag ${s === 'g' ? 'am' : ''}">${s === 'g' ? 'Falta você assinar' : 'Você assinou'}</span>` : av ? `<span class="tag am">${av} faltando</span>` : ini === D.atual ? '<span class="tag">Mês atual</span>' : k && d ? `<span class="tag">${d} dia${d > 1 ? 's' : ''}</span>` : '';
       return `<button data-mes="${ini}" class="${ini === D.atual ? 'at' : ini > D.hoje ? 'fut' : ''}"><b>${n}</b><span class="num">${brc(ini)} a ${brc(fim)}</span>${t}</button>`;
     }).join('');
     if (q) h += `<h2>${a}</h2><section class="meses">${q}</section>`;
@@ -366,7 +366,7 @@ function umaFolha(f) {
   return `<section class="kpis">${[['Dias', f.tot.dias], ['Horas trabalhadas', hm(f.tot.total)], ['Domingo e feriado', hm(f.tot.domFer)], ['Noturno 22h às 5h', hm(f.tot.noturno)]].map(x => stat(x[0], x[1])).join('')}</section>
   <div class="lin">${estado(f)}${a && f.fechadoEm ? '<button data-reabre>Reabrir folha</button>' : ''}</div>
   <section class="recs">${f.dias.map(d => {
-    const pode = d.data <= D.hoje, al = pode ? d.alertas.filter(x => eAdmin() || x === 'Horário faltando') : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
+    const pode = d.data <= D.hoje, al = pode ? d.alertas : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
     return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
   }).join('')}</section><p class="sub">Toque em um dia para preencher ou corrigir.</p>
   <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a]].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
@@ -503,22 +503,20 @@ function tPainel() {
     const s = r && st(r.hoje), n = aConferir(aberta);
     return `<div class="lin"><button id="volta">‹ Motoristas</button><h3 class="g">${esc(nome)}</h3></div>
     ${r ? `<section class="card"><h2>Hoje, ${br(D.hoje)}</h2><div class="lin" style="margin-bottom:10px"><span class="tag ${s[0]}">${esc(s[1])}</span></div>${facts(r.hoje, 'c5')}</section>` : ''}
-    ${n ? `<p class="sub">${n} aviso${n > 1 ? 's' : ''} para conferir. Abra o mês marcado em amarelo.</p>` : ''}${quadrosMes(aberta)}`;
+    ${n ? `<p class="sub">${n} dia${n > 1 ? 's' : ''} com horário faltando. Abra o mês marcado em amarelo.</p>` : ''}${quadrosMes(aberta)}`;
   }
   const n = k => D.recentes.filter(r => st(r.hoje)[1] === k).length;
   return `<section class="kpis k3">${stat('Trabalhando agora', n('Trabalhando'))}${stat('No intervalo', n('Saiu para intervalo'))}${stat('Sem registro hoje', n('Sem registro'))}</section>
-  <h2>Motoristas</h2><section class="meses gente">${D.recentes.map(r => { const s = st(r.hoje), c = aConferir(r.key); return `<button data-gente="${esc(r.key)}">${doisNomes(r.nome)}<span class="tag ${s[0]}">${esc(s[1])}</span>${c ? `<span class="tag am">${c} para conferir</span>` : ''}</button>`; }).join('') || '<p class="card">Cadastre os motoristas em Cadastros.</p>'}</section>
+  <h2>Motoristas</h2><section class="meses gente">${D.recentes.map(r => { const s = st(r.hoje), c = aConferir(r.key); return `<button data-gente="${esc(r.key)}">${doisNomes(r.nome)}<span class="tag ${s[0]}">${esc(s[1])}</span>${c ? `<span class="tag am">${c} horário${c > 1 ? 's' : ''} faltando</span>` : ''}</button>`; }).join('') || '<p class="card">Cadastre os motoristas em Cadastros.</p>'}</section>
   <p class="sub">Toque no motorista para ver os horários de hoje e as folhas dele.</p>`;
 }
 
 /* admin: cadastros */
-const REG = [['minIntervalo', 'Avisar intervalo menor que'], ['minDescanso', 'Avisar descanso entre dias menor que']];
 function tCad() {
   const r = D.regras;
   return `<section class="card"><h2>Motoristas</h2><p class="sub">Toque em <b>Gerar PIN e mensagem</b> para enviar o acesso completo pelo WhatsApp.</p>${D.usuarios.map(u => `<div class="linha"><b>${esc(u.nome)}${u.ativo ? '' : ' <span class="tag cz">Desativado</span>'}</b><button data-pin="${esc(u.key)}">Gerar PIN e mensagem</button><button data-ativo="${esc(u.key)}" data-v="${u.ativo ? '' : 1}">${u.ativo ? 'Desativar' : 'Ativar'}</button></div>`).join('')}
   <form class="linha" id="fNovo"><input class="g" id="nNome" aria-label="Nome do novo motorista" placeholder="Nome completo do novo motorista"><button class="p">Adicionar</button></form></section>
-  <form class="card" id="fReg"><h2>Regras</h2><p class="sub">A jornada é livre. Estes avisos aparecem para conferência; use 0:00 para desligar.</p><div class="quatro">${REG.map(x => `<div><label for="r_${x[0]}">${x[1]}</label><input id="r_${x[0]}" placeholder="1:00" value="${hm(r[x[0]])}"></div>`).join('')}</div>
-  <label for="r_fer">Feriados locais e móveis</label><input id="r_fer" placeholder="Ex.: 26/03/2027, 02/07/2027" value="${r.feriados.map(br).join(', ')}"><p class="sub">Os feriados nacionais de data fixa já estão incluídos.</p><p class="err" id="rErr"></p><div class="fim"><button class="p">Salvar regras</button></div></form>` + tConta();
+  <form class="card" id="fReg"><h2>Feriados</h2><label for="r_fer">Feriados locais e móveis</label><input id="r_fer" placeholder="Ex.: 26/03/2027, 02/07/2027" value="${r.feriados.map(br).join(', ')}"><p class="sub">Os feriados nacionais de data fixa já estão incluídos.</p><p class="err" id="rErr"></p><div class="fim"><button class="p">Salvar feriados</button></div></form>` + tConta();
 }
 function tConta() {
   return `<form class="card" id="fPin"><h2>Minha conta</h2><p><b>${esc(D.user.nome)}</b></p><div class="quatro"><div><label for="p1">PIN atual</label><input id="p1" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></div><div><label for="p2">PIN novo</label><input id="p2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></div></div><p class="err" id="pErr"></p><div class="fim"><button class="p">Trocar PIN</button></div></form>`;
@@ -573,9 +571,8 @@ $('#tela').onsubmit = async e => {
     if (id === 'fNovo') { const r = await ocupado(b, () => api('userCreate', token, $('#nNome').value)); mostraPin(r); receber(await api('bootstrap', token, D.periodo.inicio)); }
     if (id === 'fReg') {
       $('#rErr').textContent = ''; const r = {};
-      REG.forEach(x => { const v = $('#r_' + x[0]).value.trim(); const m = /^(\d{1,2})(?::([0-5]\d))?$/.exec(v); if (!m) throw { message: `${x[1]}: use o formato 1:00.`, onde: '#rErr' }; r[x[0]] = m[1] * 60 + +(m[2] || 0); });
       r.feriados = $('#r_fer').value.split(/[,;\s]+/).filter(Boolean).map(x => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(x); if (!m) throw { message: 'Feriados: use datas como 02/07/2027, separadas por vírgula.', onde: '#rErr' }; return `${m[3]}-${m[2]}-${m[1]}`; });
-      receber(await ocupado(b, () => api('salvarRegras', token, r, D.periodo.inicio))); toast('Regras salvas.');
+      receber(await ocupado(b, () => api('salvarRegras', token, r, D.periodo.inicio))); toast('Feriados salvos.');
     }
     if (id === 'fPin') { $('#pErr').textContent = ''; const r = await ocupado(b, () => api('changePin', token, $('#p1').value, $('#p2').value)); token = r.token; guarda.por('token', token); e.target.reset(); toast('PIN trocado.'); }
   } catch (x) { const o = x.onde || (id === 'fReg' ? '#rErr' : id === 'fPin' ? '#pErr' : ''); if (o && $(o)) $(o).textContent = x.message; else toast(x.message); }
