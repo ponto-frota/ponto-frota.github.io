@@ -280,8 +280,8 @@ function folhaHtml_(f) {
   }).join('');
   var img = f.assinaturas || {};
   var ass = function (t, papel, quem, quando) {
-    return '<tr><td style="width:150px;font-size:12px;text-align:right;vertical-align:bottom;padding:0 6px 0 0">' + t + '</td><td style="width:330px;height:54px;border-bottom:1px solid #000;text-align:center;vertical-align:bottom">' +
-      (img[papel] ? '<img src="' + esc_(img[papel]) + '" style="height:50px;max-width:320px" alt="Assinatura">' : '') + '</td></tr>' +
+    return '<tr><td style="width:150px;font-size:12px;text-align:right;vertical-align:bottom;padding:0 6px 0 0">' + t + '</td><td style="width:330px;height:58px;border-bottom:1px solid #000;text-align:center;vertical-align:bottom">' +
+      (img[papel] ? '<img src="' + esc_(img[papel]) + '" style="max-height:84px;max-width:300px" alt="Assinatura">' : '') + '</td></tr>' +
       '<tr><td></td><td style="font-size:10px;text-align:center;padding-top:2px">' + esc_(quem) + (quando ? ', assinado no app em ' + esc_(quando) : '') + '</td></tr>';
   };
   return '<div style="font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff">' +
@@ -326,7 +326,7 @@ function remonta() {
   Object.keys(fol).forEach(i => { const x = (fol[i].confirmadoEm ? 'm' : '') + (fol[i].fechadoEm ? 'g' : ''); if (x) assinadas[i.split('|')[1]] = x; });
   const dia = x => K.dia_(d, x, mapa, rg);
   D = {
-    user: B.user, hoje, atual: at.inicio, periodo: p, periodos: [at], folhas: [K.folha_(d, p, mapa, fol, rg)], folhaAtual: K.folha_(d, at, mapa, fol, rg),
+    user: B.user, rubrica: B.rubrica, hoje, atual: at.inicio, periodo: p, periodos: [at], folhas: [K.folha_(d, p, mapa, fol, rg)], folhaAtual: K.folha_(d, at, mapa, fol, rg),
     meses: { [key]: meses }, assinadas: { [key]: assinadas }, recentes: [{ key, nome: d.nome, hoje: dia(hoje), ontem: dia(K.somaDias_(hoje, -1)) }],
     pc, pAss, dia, fecho: x => fol[key + '|' + K.periodo_(x, rg).inicio] || {}
   };
@@ -616,12 +616,12 @@ function editar(data) {
 }
 // assinatura com o dedo; sai recortada, em PNG pequeno
 function assinar() {
-  const a = eAdmin(), f = D.folhas.find(x => x.driverKey === dono()), ini = D.periodo.inicio, velha = a && guarda.ler('rubrica');
+  const a = eAdmin(), f = D.folhas.find(x => x.driverKey === dono()), ini = D.periodo.inicio, salva = D.rubrica, velha = salva ? { k: D.user.key, img: salva } : guarda.ler('rubrica');
   const falta = f.dias.filter(d => d.alertas.includes('Horário faltando')).length;
   abrir(`<h3>${a ? 'Assinatura do gerente' : 'Sua assinatura'}</h3><p class="sub" style="margin-top:4px">${esc(f.nome)}, ${mesDe(D.periodo)}: ${f.tot.dias} dias, ${hm(f.tot.total)} horas.</p>
   ${falta ? `<p class="aviso" style="margin-top:10px">${falta} dia${falta > 1 ? 's' : ''} com horário faltando. Confira antes de assinar.</p>` : ''}${a && !f.confirmadoEm ? '<p class="aviso" style="margin-top:10px">O motorista ainda não assinou. Ele pode assinar depois.</p>' : ''}
   <div class="quadro"><canvas id="pad" aria-label="Espaço para assinar com o dedo"></canvas><span id="dica">Assine aqui com o dedo</span></div>
-  <div class="lin" style="margin-top:8px"><button id="limpa">Limpar</button>${velha && velha.k === D.user.key ? '<button class="g" id="usa">Usar minha última assinatura</button>' : ''}</div>
+  <div class="lin" style="margin-top:8px"><button id="limpa">Limpar</button>${velha && velha.k === D.user.key ? `<button class="g" id="usa">${salva ? 'Usar minha assinatura salva' : 'Usar minha última assinatura'}</button>` : ''}</div>
   <p class="sub" style="margin-top:10px">${a ? 'Ao assinar, a folha fica fechada. Você pode reabrir se precisar corrigir.' : 'Depois de assinar, só o administrador corrige os horários deste período.'}</p>
   <p class="err" role="alert"></p><div class="fim"><button data-x>Cancelar</button><button class="p" id="sim">Assinar folha</button></div>`);
   const cv = $('#pad'), z = Math.min(3, Math.max(2, devicePixelRatio || 1)), cx = cv.getContext('2d');
@@ -643,6 +643,7 @@ function assinar() {
     im.onload = () => { const k = Math.min(cv.width * .9 / im.width, cv.height * .8 / im.height); cx.drawImage(im, (cv.width - im.width * k) / 2, (cv.height - im.height * k) / 2, im.width * k, im.height * k); pronta = velha.img; $('#dica').hidden = true; };
     im.src = velha.img;
   };
+  if (salva) $('#usa').onclick();   // quem tem assinatura salva já abre com ela
   const imagem = () => {
     if (pronta) return pronta;
     const m = 6 * z, x = Math.max(0, lim[0] - m), y = Math.max(0, lim[1] - m), w = Math.min(cv.width, lim[2] + m) - x, h = Math.min(cv.height, lim[3] + m) - y;
@@ -655,10 +656,10 @@ function assinar() {
   $('#sim').onclick = async e => {
     if (!pronta && risco < 60) { erro('Assine no quadro antes de salvar.'); return; }
     const s = imagem();
-    if (!a) { fechar(); fila = fila.filter(q => !(q.tipo === 'assina' && q.key === B.user.key && q.inicio === ini)); enfileira({ tipo: 'assina', inicio: ini, img: s, quando: Date.now() + dif, resumo: K.resumo_(f) }); return; }
+    if (!a) { if (!salva) guarda.por('rubrica', { k: D.user.key, img: s }); fechar(); fila = fila.filter(q => !(q.tipo === 'assina' && q.key === B.user.key && q.inicio === ini)); enfileira({ tipo: 'assina', inicio: ini, img: s, quando: Date.now() + dif, resumo: K.resumo_(f) }); return; }
     try {
       const r = await ocupado(e.target, () => api('fecharFolha', token, f.driverKey, ini, true, s));
-      guarda.por('rubrica', { k: D.user.key, img: s });
+      if (!salva) guarda.por('rubrica', { k: D.user.key, img: s });
       fechar(); receber(r); toast('Folha assinada.');
     } catch (x) { erro(x.message); }
   };
