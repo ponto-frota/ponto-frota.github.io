@@ -100,6 +100,7 @@ button.rec:hover{border-color:var(--brand)}
 .rec.vz{padding-block:7px}
 .linha{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.linha:first-of-type{border-top:0}
 .linha b{flex:1 1 220px;font-weight:800}
+.firma{flex:1 0 100%;display:grid;place-items:center;min-height:96px;padding:8px;background:#fff;color:#566559;border:1px solid var(--line);border-radius:12px;font-size:14px;text-align:center}.firma img{display:block;max-width:100%;max-height:130px}
 dialog{border:0;border-radius:18px;padding:18px;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--surface);color:var(--fg)}
 dialog.larga{width:min(900px,calc(100vw - 24px))}
 dialog::backdrop{background:rgba(5,12,8,.6)}
@@ -343,7 +344,7 @@ function guardaAdm(r) {
   l.splice(8).forEach(x => guarda.por('admf_' + x, null));
   guarda.por('admk', l); guarda.por('admf_' + i, r.folhas); guarda.por('adm', { ...r, folhas: [] });
 }
-function limpaAparelho() { (guarda.ler('admk') || []).forEach(x => guarda.por('admf_' + x, null)); ['admk', 'adm', 'tela'].forEach(x => guarda.por(x, null)); B = null; perIni = ''; }
+function limpaAparelho() { (guarda.ler('admk') || []).forEach(x => guarda.por('admf_' + x, null)); ['admk', 'adm', 'tela'].forEach(x => guarda.por(x, null)); guarda.por('firmas', null); B = null; perIni = ''; }
 function doAparelho() {
   const key = (token || '').split('.')[0], r = guarda.ler('tela'), a = guarda.ler('adm');
   if (r && r.registros && r.user.key === key) { B = r; dif = r.dif || 0; remonta(); }
@@ -418,6 +419,7 @@ function desenhar() {
   $('#menu').innerHTML = abas.map(a => `<button data-aba="${a[0]}"${a[0] === aba ? ' aria-current="page"' : ''}>${IC[a[0]]}${a[1]}${a[0] === 'folhas' && !eAdmin() && ops().length ? `<i>${ops().length}</i>` : ''}</button>`).join('');
   clearInterval(relogio);
   $('#tela').innerHTML = faixa() + { hoje: tHoje, painel: tPainel, folhas: tFolhas, cad: tCad, conta: tConta }[aba]();
+  if (aba === 'folhas') buscaFirmas();
   if (aba === 'hoje') { tic(); relogio = setInterval(tic, 1000); }
 }
 $('#menu').onclick = e => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; aberta = ''; noMes = false; if (B) { perIni = ''; remonta(); } desenhar(); scrollTo(0, 0); } };
@@ -549,16 +551,39 @@ function tFolhas() {
   <section class="meses gente">${D.folhas.map(x => `<button data-folha="${esc(x.driverKey)}">${doisNomes(x.nome)}<span class="num">${x.tot.dias} dia${x.tot.dias === 1 ? '' : 's'}, ${hm(x.tot.total)} h</span>${estado(x)}</button>`).join('') || '<p class="card">Nenhum motorista cadastrado.</p>'}</section>`;
 }
 function umaFolha(f) {
-  const acabou = D.hoje >= f.fim, a = eAdmin();
+  const acabou = D.hoje >= f.fim, a = eAdmin(), fi = firmas(f);
   return `<section class="kpis">${[['Dias', f.tot.dias], ['Horas trabalhadas', hm(f.tot.total)], ['Domingo e feriado', hm(f.tot.domFer)], ['Noturno 22h às 5h', hm(f.tot.noturno)]].map(x => stat(x[0], x[1])).join('')}</section>
   <div class="lin">${estado(f)}${a && D.user.dono && f.fechadoEm ? '<button data-reabre>Reabrir folha</button>' : ''}</div>
   <section class="recs">${f.dias.map(d => {
     const pode = d.data <= D.hoje && podeEditar(), al = d.data <= D.hoje ? d.alertas : [], tem = C.some(c => d[c]), t = pode ? 'button' : 'div';
     return `<${t} class="rec ${/DOM|SÁB/.test(d.dia) || d.feriado ? 'fds' : ''} ${tem ? '' : 'vz'}"${pode ? ` data-d="${d.data}"` : ''}><span class="dia"><span><span class="placa num" style="display:block">${brc(d.data)}</span><small>${DS[d.dia]}</small></span><span>${tem ? facts(d, 'c5') : `<span class="sub">${esc(d.obs) || (d.feriado ? '' : pode ? 'Sem registro. Toque para preencher.' : d.data <= D.hoje ? 'Sem registro.' : '')}</span>`}${d.feriado ? ' <span class="tag cz">Feriado</span>' : ''}${al.length ? `<span class="lin" style="margin-top:6px">${al.map(x => `<span class="tag am">${esc(x)}</span>`).join('')}</span>` : ''}${!a && D.pc[d.data] ? '<span class="tag am" style="margin-top:5px">a enviar</span>' : ''}${tem && d.obs ? `<span class="sub" style="display:block;margin-top:5px">${esc(d.obs)}</span>` : ''}</span></span></${t}>`;
   }).join('')}</section>${podeEditar() ? '<p class="sub">Toque em um dia para preencher ou corrigir.</p>' : ''}
-  <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a && D.user.dono]].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>${x[3] && !a && D.pAss[f.inicio] ? '<span class="tag am">a enviar</span>' : ''}` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
+  <section class="card"><h2>Assinaturas</h2>${[['Funcionário', f.nome, f.confirmadoEm, !a, 'motorista'], ['Gerente', f.fechadoPor || 'Gestor responsável', f.fechadoEm, a && D.user.dono, 'gerente']].map(x => `<div class="linha"><b>${x[0]}<span class="sub" style="display:block">${esc(x[1])}</span></b>${x[2] ? `<span class="tag">Assinado em ${esc(x[2])}</span>${x[3] && !a && D.pAss[f.inicio] ? '<span class="tag am">a enviar</span>' : ''}` : x[3] && acabou ? '' : '<span class="tag cz">Ainda não assinou</span>'}${x[3] && acabou ? `<button ${x[2] ? '' : 'class="p" '}id="assina">${x[2] ? 'Refazer' : 'Assinar'}</button>` : ''}${x[2] ? `<div class="firma" data-firma="${x[4]}">${desenhoFirma(fi && fi[x[4]], x[1])}</div>` : ''}</div>`).join('')}${acabou ? '' : `<p class="sub">A assinatura fica liberada a partir de ${br(f.fim)}, quando o período termina.</p>`}</section>
   <section class="card"><h2>Relatório para imprimir</h2><p class="sub">Dia, data, nome, entrada, intervalo, saída e observação, com as assinaturas do funcionário e do gerente. Quem não assinou pelo app fica com a linha em branco para assinar no papel.</p>
   <div class="fim"><button class="p" data-ver="${esc(f.driverKey)}">Gerar relatório</button></div></section>`;
+}
+// desenho das assinaturas: vem do servidor quando a folha é aberta e fica guardado no aparelho (últimas 10 folhas)
+const selo = f => f.driverKey + '|' + f.inicio + '|' + (f.confirmadoEm || '') + '|' + (f.fechadoEm || '');
+const desenhoFirma = (img, nome) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(img || '') ? `<img src="${img}" alt="Assinatura de ${esc(nome)}">` : img === '' ? 'Assinatura sem desenho.' : semRede ? 'O desenho aparece quando a internet voltar.' : 'Carregando a assinatura…';
+function firmas(f) {
+  const g = (guarda.ler('firmas') || []).find(x => x.s === selo(f)), p = (D.pAss || {})[f.inicio];
+  return p ? { ...(g || {}), motorista: p } : g;
+}
+const esqueceFirma = (k, ini) => guarda.por('firmas', (guarda.ler('firmas') || []).filter(x => !x.s.startsWith(k + '|' + ini + '|')));
+let buscando = '';
+async function buscaFirmas() {
+  const f = aba === 'folhas' && (noMes || aberta) && (eAdmin() ? D.folhas.find(x => x.driverKey === aberta) : D.folhas[0]), s = f && selo(f);
+  if (!f || semRede || buscando === s || !(f.confirmadoEm || f.fechadoEm) || (B && ops().length)) return;
+  if ((guarda.ler('firmas') || []).some(x => x.s === s)) return;
+  buscando = s; let r = null;
+  try { r = await limite(api('verAssinaturas', token, f.driverKey, f.inicio), 20000); } catch (x) {}
+  buscando = '';
+  if (!token || !D) return;
+  if (r) { const l = (guarda.ler('firmas') || []).filter(x => x.s !== s); l.unshift({ s, motorista: r.motorista, gerente: r.gerente }); guarda.por('firmas', l.slice(0, 10)); }
+  document.querySelectorAll('[data-firma]').forEach(e => {
+    const n = D.folhas.find(x => selo(x) === s); if (!n || dono() !== n.driverKey || D.periodo.inicio !== n.inicio) return;
+    e.innerHTML = r ? desenhoFirma(r[e.dataset.firma], e.dataset.firma === 'motorista' ? n.nome : n.fechadoPor) : 'Não consegui carregar a assinatura. Abra a folha de novo.';
+  });
 }
 const dono = () => eAdmin() ? aberta : D.user.key;
 function achaDia(data) {
@@ -656,11 +681,11 @@ function assinar() {
   $('#sim').onclick = async e => {
     if (!pronta && risco < 60) { erro('Assine no quadro antes de salvar.'); return; }
     const s = imagem();
-    if (!a) { if (!salva) guarda.por('rubrica', { k: D.user.key, img: s }); fechar(); fila = fila.filter(q => !(q.tipo === 'assina' && q.key === B.user.key && q.inicio === ini)); enfileira({ tipo: 'assina', inicio: ini, img: s, quando: Date.now() + dif, resumo: K.resumo_(f) }); return; }
+    if (!a) { if (!salva) guarda.por('rubrica', { k: D.user.key, img: s }); fechar(); esqueceFirma(D.user.key, ini); fila = fila.filter(q => !(q.tipo === 'assina' && q.key === B.user.key && q.inicio === ini)); enfileira({ tipo: 'assina', inicio: ini, img: s, quando: Date.now() + dif, resumo: K.resumo_(f) }); return; }
     try {
       const r = await ocupado(e.target, () => api('fecharFolha', token, f.driverKey, ini, true, s));
       if (!salva) guarda.por('rubrica', { k: D.user.key, img: s });
-      fechar(); receber(r); toast('Folha assinada.');
+      esqueceFirma(f.driverKey, ini); fechar(); receber(r); toast('Folha assinada.');
     } catch (x) { erro(x.message); }
   };
 }
@@ -673,8 +698,9 @@ async function verFolha(k) {
     catch (x) {
       if (!x.rede) throw x;
       const f = D.folhas.find(x => x.driverKey === k);
-      r = { html: K.folhaHtml_({ ...f, assinaturas: { motorista: (D.pAss || {})[ini] } }) };
-      if ((f.confirmadoEm && !(D.pAss || {})[ini]) || f.fechadoEm) nota = 'Montado no celular, sem internet: o desenho das assinaturas já enviadas só aparece com internet.';
+      const fi = firmas(f) || {};
+      r = { html: K.folhaHtml_({ ...f, assinaturas: { motorista: fi.motorista, gerente: fi.gerente } }) };
+      if ((f.confirmadoEm && !fi.motorista) || (f.fechadoEm && !fi.gerente)) nota = 'Montado no celular, sem internet: o desenho das assinaturas já enviadas só aparece com internet.';
     }
     $('#dlg').innerHTML = `<div class="lin"><h3 class="g">Relatório de ${mesDe(D.periodo)}</h3><button data-x>Fechar</button><button id="pdf">Baixar PDF</button><button class="p" id="impr">Imprimir</button></div>${nota ? `<p class="aviso" style="margin-top:10px">${nota}</p>` : ''}<p class="err"></p><div class="papel">${r.html}</div>`;
     $('#impr').onclick = () => {
